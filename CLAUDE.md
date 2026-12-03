@@ -205,7 +205,10 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   línea), Archivar/Reactivar (archivados tachados y al final) y papelera
   solo si el hábito no tiene ningún registro (se comprueba otra vez justo
   antes de borrar). Inicio y `/habitos` de la clienta solo muestran los
-  activos; ella también puede archivar.
+  activos; ella también puede archivar, pero **solo Nathalie reactiva**
+  (desde la ficha). Decisión tomada (opción A, diciembre 2026): no se
+  distingue quién archivó cada hábito, así que no hay "Pausar/Reactivar"
+  para la clienta.
 - Constructor: flechas para subir/bajar (renumera el día 1..n), selector
   para cambiar el ejercicio de una fila (misma fila: sus `exercise_logs`
   se conservan) y **nota para la clienta** (`program_exercises.coach_notes`),
