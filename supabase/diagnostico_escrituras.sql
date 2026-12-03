@@ -323,6 +323,89 @@ begin
          select %L, name, kcal, ingredients, photo_url from meals
          where name = %L and meal_plan_id = (select id from meal_plans where title = %L) limit 1$q$, co, M, M)));
 
+    -- ---------- Plantillas y plan activo (0021) ----------
+    -- prep común: una plantilla de la coach con 2 comidas (una con foto)
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: duplicar un plan con comidas como plantilla (RPC duplicate_meal_plan)',
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title, goal, kcal_target, weeks) values (%L, null, %L, 'definicion', 1500, 2)$q$, co, M),
+        format($q$insert into meals (meal_plan_id, week, day, slot, name, photo_url, ingredients, instructions)
+           select id, w, 1, 'Desayuno', %L, 'https://x.supabase.co/storage/v1/object/public/recipe-photos/x.jpg', '["120 g pan"]', 'Tostar'
+           from meal_plans, generate_series(1, 2) w where title = %L$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), null, %L)$q$, M, M || ' (copia)'),
+        -- comprobación: la copia es plantilla, no activa, con objetivo y las 2 comidas con su foto
+        format($q$select 1 from meal_plans p where p.title = %L and p.client_id is null and not p.is_active
+             and p.goal = 'definicion' and p.weeks = 2
+             and (select count(*) from meals m where m.meal_plan_id = p.id and m.photo_url is not null and m.instructions = 'Tostar') = 2$q$,
+          M || ' (copia)')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: asignar plantilla a la clienta sin plan activo (se activa sola)',
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, null, %L)$q$, co, M),
+        format($q$insert into meals (meal_plan_id, day, slot, name) select id, 1, 'Cena', %L from meal_plans where title = %L$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), %L, %L)$q$, M, cl, M || ' asignado'),
+        format($q$select 1 from meal_plans p where p.title = %L and p.client_id = %L and p.is_active
+             and exists (select 1 from meals m where m.meal_plan_id = p.id)$q$, M || ' asignado', cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: asignar con plan activo (queda en preparación) y activar con la RPC',
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M || ' activo'),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, null, %L)$q$, co, M)),
+      's', jsonb_build_array(
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), %L, %L)$q$, M, cl, M || ' nuevo'),
+        format($q$do $d$ begin
+             if (select is_active from meal_plans where title = %L) then raise exception 'La copia no debería estar activa'; end if;
+           end $d$$q$, M || ' nuevo'),
+        format($q$select public.set_active_meal_plan((select id from meal_plans where title = %L))$q$, M || ' nuevo'),
+        format($q$select 1 where (select count(*) from meal_plans where client_id = %L and is_active) = 1
+             and (select is_active from meal_plans where title = %L)$q$, cl, M || ' nuevo')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: crear plan, cambiar objetivo y borrarlo (comidas en cascada)', 's', jsonb_build_array(
+      format($q$insert into meal_plans (coach_id, client_id, title, goal) values (%L, null, %L, 'volumen')$q$, co, M),
+      format($q$insert into meals (meal_plan_id, day, slot, name) select id, 1, 'Cena', %L from meal_plans where title = %L$q$, M, M),
+      format($q$update meal_plans set goal = 'mantenimiento' where title = %L$q$, M),
+      format($q$delete from meal_plans where title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: una plantilla NO puede estar activa', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, null, %L)$q$, co, M)),
+      's', jsonb_build_array(
+        format($q$update meal_plans set is_active = true where title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO activa planes (RPC)', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$select public.set_active_meal_plan((select id from meal_plans where title = %L))$q$, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO duplica planes (RPC)', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), null, %L)$q$, M, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO modifica sus planes (ni is_active)', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$update meal_plans set is_active = true, title = %L where client_id = %L$q$, M || ' x', cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO modifica las comidas de su plan', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+        format($q$insert into meals (meal_plan_id, day, slot, name) select id, 1, 'Cena', %L from meal_plans where title = %L$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$update meals set name = %L where meal_plan_id in (select id from meal_plans where client_id = %L)$q$, M || ' x', cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO borra sus planes', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$delete from meal_plans where client_id = %L$q$, cl)));
+
     -- lo que la clienta NO debe poder hacer
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO lee recetas ni categorías', 'neg', true,
       'prep', jsonb_build_array(
@@ -404,8 +487,8 @@ begin
        + (select count(*) from appointments where title = M)
        + (select count(*) from exercises where name = M)
        + (select count(*) from programs where title = M)
-       + (select count(*) from meal_plans where title = M)
-       + (select count(*) from meals where name = M)
+       + (select count(*) from meal_plans where title like M || '%')
+       + (select count(*) from meals where name like M || '%')
        + (select count(*) from faqs where question = M)
        + (select count(*) from recipe_categories where name like M || '%')
        + (select count(*) from recipes where name like M || '%')
