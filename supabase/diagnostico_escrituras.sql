@@ -358,7 +358,7 @@ begin
         format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), %L, %L)$q$, M, cl, M || ' nuevo'),
         format($q$do $d$ begin
              if (select is_active from meal_plans where title = %L) then raise exception 'La copia no debería estar activa'; end if;
-           end $d$$q$, M || ' nuevo'),
+           end $d$ $q$, M || ' nuevo'),
         format($q$select public.set_active_meal_plan((select id from meal_plans where title = %L))$q$, M || ' nuevo'),
         format($q$select 1 where (select count(*) from meal_plans where client_id = %L and is_active) = 1
              and (select is_active from meal_plans where title = %L)$q$, cl, M || ' nuevo')));
