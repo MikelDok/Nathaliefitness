@@ -243,6 +243,34 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   un icono en Entreno. Duplicar y copiar semana copian `coach_notes` y
   `hidden`.
 - Programa activo: como mucho uno por clienta, vía RPC `set_active_program` (0008).
+- **Plantillas de nutrición y plan activo** (0021, lógica en
+  `src/lib/mealPlans.ts`): una plantilla es un `meal_plan` con
+  `client_id` null; `meal_plans.goal` (`volumen` | `definicion` |
+  `mantenimiento`, opcional, lista fija `GOALS`) sirve para filtrarlas
+  (también por rango de kcal, `KCAL_RANGES`). `meal_plans.is_active`: como
+  mucho **un plan activo por clienta** (índice único parcial) y **la
+  clienta solo ve el activo** (Nutrición, Compra y el diario filtran
+  `is_active`; sin activo, estado vacío). Las policies de lectura no
+  cambian: es la app quien filtra. Reglas de activación:
+  - una plantilla nunca está activa (check `meal_plans_active_needs_client`);
+  - un plan nuevo, asignado o duplicado para una clienta se activa solo si
+    ella no tiene ninguno activo (trigger `meal_plans_auto_activate`); si
+    no, queda **en preparación** hasta pulsar "Activar";
+  - "Activar" usa la RPC `set_active_meal_plan` (patrón de la 0008, solo
+    la coach): desactiva el resto en la misma transacción;
+  - borrar el plan activo deja a la clienta sin activo (no se activa otro
+    solo).
+  **Asignar o duplicar COPIA** el plan (objetivo, kcal y macros, semanas)
+  con todas sus comidas (foto, ingredientes, instrucciones) en una sola
+  transacción: RPC `duplicate_meal_plan(plan, clienta | null, título)`. La
+  fecha de inicio no se copia (es de cada clienta). Cambiar la plantilla
+  no toca los planes asignados. En `/coach/nutricion`: secciones
+  Plantillas y Planes de clientas, Duplicar (como plantilla o para una
+  clienta, título "(copia)" editable) y borrar con doble toque (comidas en
+  cascada; sus fotos siguen la regla de foto en uso). En la ficha, bloque
+  Nutrición (`components/ClientNutrition.tsx`): plan activo, los que están
+  en preparación con Activar y "Asignar plan" desde una plantilla, que abre
+  el editor. El editor muestra para quién es el plan y su estado.
 - Medidas (0019): orden de Nathalie: Peso, Cuello, Pecho, Bíceps izq/der,
   Cintura, Cadera, Muslo izq/der, Gemelo izq/der. Columnas por lado:
   `biceps_l_cm`/`biceps_r_cm`, `thigh_l_cm`/`thigh_r_cm`,
@@ -303,7 +331,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `starts_on`, la semana actual la calcula `currentWeek` (`src/lib/meals.ts`)
   y **rota** al acabar el plan; sin fecha, semana 1. El editor bloquea bajar
   el nº de semanas si las que se quitan tienen comidas. "Copiar semana" como
-  en programas. No hay duplicado de planes de comida.
+  en programas. Duplicar y asignar planes: ver "Plantillas de nutrición y plan activo".
 - Lista de la compra: lógica única en `src/lib/shopping.ts` (`parseLine`,
   `aggregate`, `formatItem`, `toPlainText`). `parseLine` ignora guiones y
   viñetas al principio ("- 20 g pan wasa"). La clienta (`/compra`) elige una
@@ -413,8 +441,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 | 0018 | Macros con decimales: `meals` y `meal_plans` (kcal y g) pasan de `int` a `numeric(6,1)` |
 | 0019 | Medidas por lado: `biceps_l_cm`/`_r_cm`, `thigh_l_cm`/`_r_cm`, `calf_l_cm`/`_r_cm`; `arm_cm`, `thigh_cm`, `calf_cm` y `shoulders_cm` pasan a legado (no se borran) |
 | 0020 | Biblioteca de recetas: `recipe_categories`, `recipes` (solo su coach), `is_coach()`, bucket público `recipe-photos` con policies de la coach en su carpeta y `recipe_photo_in_use()` (no se borra una foto en uso) |
+| 0021 | Plantillas y plan de comidas activo: `meal_plans.goal` e `is_active` (uno por clienta, plantillas nunca activas), backfill (el más reciente activo), trigger de activación automática y RPC `set_active_meal_plan` y `duplicate_meal_plan` |
 
-**La siguiente es `0021_…`.**
+**La siguiente es `0022_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -501,6 +530,9 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   borrado de una foto sin uso. "Series (guardado automático)" sale SIN
   DATOS mientras la clienta de prueba no tenga un programa activo con
   ejercicios.
+- Plantillas de nutrición con objetivo, plan de comidas activo (la clienta
+  solo ve el activo), duplicar/asignar/borrar planes y bloque Nutrición en
+  la ficha (requiere la 0021).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
