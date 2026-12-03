@@ -3,6 +3,7 @@
 
 import type { Measurement } from "@/lib/measurements";
 import type { Recipe, RecipeCategory } from "@/lib/recipes";
+import type { PlanSummary } from "@/lib/mealPlans";
 import { toDay, type LoadLog } from "@/lib/progress";
 
 export const demo = {
@@ -178,4 +179,19 @@ export function demoRecipeLibrary(): { categories: RecipeCategory[]; recipes: Re
         photo_url: "/demo/plato-ensalada.svg" },
     ],
   };
+}
+
+/**
+ * Planes de comida de demo (panel de la coach): una plantilla y el plan
+ * activo de la clienta de ejemplo. El editor de demo abre siempre el plan
+ * de ejemplo (`/coach/nutricion/demo`).
+ */
+export const DEMO_CLIENTS = [{ id: "demo-client", full_name: "Laura" }];
+export function demoMealPlans(): PlanSummary[] {
+  return [
+    { id: "demo-tpl", title: "Definición · 1.500 kcal", client_id: null, goal: "definicion",
+      kcal_target: 1500, weeks: 2, is_active: false, created_at: "2026-11-02T10:00:00Z" },
+    { id: "demo", title: "Plan de ejemplo", client_id: "demo-client", goal: "mantenimiento",
+      kcal_target: 1910, weeks: 1, is_active: true, created_at: "2026-11-20T10:00:00Z" },
+  ];
 }

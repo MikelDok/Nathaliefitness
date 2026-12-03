@@ -15,6 +15,7 @@ import {
 } from "@/lib/recipes";
 import { MEAL_SLOTS as slots, MAX_MEAL_WEEKS, sortBySlot, currentWeek } from "@/lib/meals";
 import { parseNum, round1 } from "@/lib/numbers";
+import { GOALS, activatePlan, goalLabel } from "@/lib/mealPlans";
 import { fmtNum } from "@/lib/progress";
 
 /** Cifra de la base (numeric llega como número; null/0 → "0") con coma decimal. */
@@ -25,6 +26,7 @@ const field = (n: number | null) => (n == null ? "" : String(Number(n)).replace(
 type Plan = {
   id: string; title: string; kcal_target: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
   weeks: number; starts_on: string | null;
+  client_id: string | null; goal: string | null; is_active: boolean;
 };
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string; prep_minutes: number | null;
@@ -33,7 +35,8 @@ type Meal = {
 };
 
 /** Demo (sin Supabase): un plan de ejemplo en memoria para probar el editor. */
-const DEMO_PLAN: Plan = { id: "demo", title: "Plan de ejemplo", kcal_target: 1910, protein_g: 114, fat_g: 61, carbs_g: 209, weeks: 1, starts_on: null };
+const DEMO_PLAN: Plan = { id: "demo", title: "Plan de ejemplo", kcal_target: 1910, protein_g: 114, fat_g: 61, carbs_g: 209, weeks: 1, starts_on: null,
+  client_id: "demo-client", goal: "mantenimiento", is_active: true };
 const demoMeals = (): Meal[] => demo.mealDay.meals.map((m, i) => ({
   id: `dm${i}`, week: 1, day: 1, slot: m.slot, name: m.name, prep_minutes: null,
   kcal: m.kcal, protein_g: m.protein, fat_g: null, carbs_g: null,
@@ -51,6 +54,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   // planificación: nº de semanas y fecha de inicio (para saber qué semana toca)
   const [planWeeks, setPlanWeeks] = useState(1);
   const [startsOn, setStartsOn] = useState("");
+  const [planGoal, setPlanGoal] = useState("");
+  const [clientName, setClientName] = useState("");
   const [planMsg, setPlanMsg] = useState<string | null>(null);
   const [slot, setSlot] = useState(slots[0]);
   const [name, setName] = useState("");
@@ -85,12 +90,17 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     }
     if (!me) sb.auth.getUser().then(({ data }) => setMe(data.user?.id || ""));
     const [{ data: p }, { data: ms }] = await Promise.all([
-      sb.from("meal_plans").select("id,title,kcal_target,protein_g,fat_g,carbs_g,weeks,starts_on").eq("id", id).maybeSingle(),
+      sb.from("meal_plans").select("id,title,kcal_target,protein_g,fat_g,carbs_g,weeks,starts_on,client_id,goal,is_active").eq("id", id).maybeSingle(),
       sb.from("meals").select("*").eq("meal_plan_id", id).order("week").order("day").order("slot"),
     ]);
     setPlan(p); setMeals((ms as Meal[]) || []);
+    if (p?.client_id) {
+      const { data: c } = await sb.from("profiles").select("full_name").eq("id", p.client_id).maybeSingle();
+      setClientName(c?.full_name || "");
+    }
     setPlanWeeks(p?.weeks || 1);
     setStartsOn(p?.starts_on || "");
+    setPlanGoal(p?.goal || "");
     setWeek((w) => Math.min(w, p?.weeks || 1));
     setLoading(false);
   }
@@ -304,7 +314,16 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     else { setMsg(`Semana ${week} copiada a la ${week + 1}.`); load(); }
   }
 
-  /** Guarda nº de semanas y fecha de inicio. No deja quitar semanas con comidas. */
+  /** Hace que la clienta vea este plan (la RPC desactiva el anterior). */
+  async function activate() {
+    setPlanMsg(null);
+    const sb = getSupabase();
+    if (!sb) { setPlanMsg(DEMO_NOTE); return; }
+    if (!(await activatePlan(sb, id))) { setPlanMsg("No se pudo activar el plan."); return; }
+    load();
+  }
+
+  /** Guarda objetivo, nº de semanas y fecha de inicio. No deja quitar semanas con comidas. */
   async function savePlan() {
     setPlanMsg(null);
     const sb = getSupabase();
@@ -316,7 +335,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
       return;
     }
     const { error } = await sb.from("meal_plans")
-      .update({ weeks: planWeeks, starts_on: startsOn || null }).eq("id", id);
+      .update({ weeks: planWeeks, starts_on: startsOn || null, goal: planGoal || null }).eq("id", id);
     if (error) { setPlanMsg("No se pudo guardar la planificación (¿falta la migración 0014?)."); return; }
     setPlanMsg(startsOn
       ? `Guardado. Hoy toca la semana ${currentWeek(startsOn, planWeeks)}; la clienta la verá por defecto.`
@@ -339,6 +358,26 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
           ? `Objetivo: ${num(plan.kcal_target)} kcal · P ${plan.protein_g != null ? num(plan.protein_g) : "—"} · G ${plan.fat_g != null ? num(plan.fat_g) : "—"} · C ${plan.carbs_g != null ? num(plan.carbs_g) : "—"}`
           : null}
       </PageHeader>
+
+      {/* ---------- Para quién y estado ---------- */}
+      <div className="-mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+        {!plan.client_id ? (
+          <span className="chip min-h-6 bg-surface px-2.5 text-[10px] text-ink">Plantilla</span>
+        ) : (
+          <>
+            <span>Plan de <span className="text-ink">{clientName || (getSupabase() ? "la clienta" : "Laura")}</span></span>
+            {plan.is_active
+              ? <span className="chip min-h-6 bg-ok/15 px-2.5 text-[10px] text-ok">Activo · es el que ve</span>
+              : (
+                <>
+                  <span className="chip min-h-6 bg-surface px-2.5 text-[10px] text-ink">En preparación · aún no lo ve</span>
+                  <button onClick={activate} className="chip min-h-7 bg-ok/15 text-ok">Activar</button>
+                </>
+              )}
+          </>
+        )}
+        {goalLabel(plan.goal) && <span className="chip min-h-6 bg-surface px-2.5 text-[10px] text-ink">{goalLabel(plan.goal)}</span>}
+      </div>
 
       <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
         {/* ---------- Día ---------- */}
@@ -535,6 +574,11 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
 
           <section className="card space-y-3">
             <p className="eyebrow">Planificación</p>
+            <select value={planGoal} onChange={(e) => setPlanGoal(e.target.value)} aria-label="Objetivo del plan"
+              className="field bg-raised py-2">
+              <option value="">Sin objetivo</option>
+              {GOALS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
+            </select>
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-xs text-muted">
                 Semanas
