@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { Copy, Dumbbell, Eye, EyeOff, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, Plus } from "lucide-react";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { PLAN_SELECT, WEEKDAYS } from "@/lib/agenda";
 import { DEFAULT_DRAFT, schemeShort } from "@/lib/scheme";
@@ -85,7 +85,8 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
       program_id: id,
       exercise_id: exId,
       week, day,
-      position: dayRows.length + 1,
+      // tras el último (aunque haya huecos por borrados)
+      position: dayRows.reduce((m, r) => Math.max(m, r.position), 0) + 1,
       set_scheme: schemeOf(fields),
       set_type: fields.type,
       rest_seconds: parseRest(fields.rest),
@@ -126,6 +127,35 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     if (error) { setMsg("No se pudieron guardar los cambios."); return; }
     setRows((rs) => rs.map((r) => (r.id === editing.id ? { ...r, ...patch } : r)));
     setEditing(null);
+  }
+
+  /**
+   * Sube (-1) o baja (+1) una fila del día: se intercambia con la vecina y
+   * todo el día queda numerado 1..n. Solo se envían las filas que cambian.
+   */
+  async function move(index: number, dir: -1 | 1) {
+    const j = index + dir;
+    if (j < 0 || j >= dayRows.length) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    setMsg(null);
+    const order = [...dayRows];
+    [order[index], order[j]] = [order[j], order[index]];
+    const changed = order
+      .map((r, k) => ({ id: r.id, position: k + 1, before: r.position }))
+      .filter((r) => r.position !== r.before);
+    const before = rows;
+    setRows((rs) => rs.map((r) => {
+      const c = changed.find((x) => x.id === r.id);
+      return c ? { ...r, position: c.position } : r;
+    }));
+    const results = await Promise.all(changed.map((c) =>
+      sb.from("program_exercises").update({ position: c.position }).eq("id", c.id)));
+    if (results.some((r) => r.error)) {
+      setRows(before);
+      setMsg("No se pudo cambiar el orden.");
+      load();
+    }
   }
 
   /** Oculta o vuelve a mostrar un ejercicio en la app de la clienta. */
@@ -215,7 +245,19 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
                 {dayRows.map((r, i) => (
                   <li key={r.id} className="py-3">
                     <div className="flex items-center gap-2">
-                      <span className="figure w-6 shrink-0 text-lg text-muted">{i + 1}</span>
+                      <div className="flex shrink-0 flex-col">
+                        <button onClick={() => move(i, -1)} disabled={i === 0}
+                          aria-label={`Subir ${exName(r.exercise_id)}`} title="Subir"
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-muted disabled:opacity-30">
+                          <ArrowUp size={16} strokeWidth={1.75} aria-hidden />
+                        </button>
+                        <button onClick={() => move(i, 1)} disabled={i === dayRows.length - 1}
+                          aria-label={`Bajar ${exName(r.exercise_id)}`} title="Bajar"
+                          className="flex h-7 w-7 items-center justify-center rounded-full text-muted disabled:opacity-30">
+                          <ArrowDown size={16} strokeWidth={1.75} aria-hidden />
+                        </button>
+                      </div>
+                      <span className="figure w-5 shrink-0 text-lg text-muted">{i + 1}</span>
                       <button type="button" onClick={() => toggleEdit(r)} aria-expanded={editing?.id === r.id}
                         aria-label={`Editar ${exName(r.exercise_id)}: ${r.set_type || "normal"}, ${schemeShort(r.set_scheme)}, descanso ${r.rest_seconds ?? DEFAULT_REST} s`}
                         className={`min-w-0 flex-1 text-left ${r.hidden ? "opacity-50" : ""}`}>

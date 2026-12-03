@@ -224,13 +224,15 @@ begin
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Ejercicios: añadir a la biblioteca', 's', jsonb_build_array(
       format($q$insert into exercises (coach_id, name, muscle_group) values (%L, %L, 'Glúteos')$q$, co, M)));
 
-    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Programas: crear, añadir ejercicio, ocultar y activar', 's', jsonb_build_array(
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Programas: crear, añadir ejercicio, ocultar, reordenar y activar', 's', jsonb_build_array(
       format($q$insert into exercises (coach_id, name, muscle_group) values (%L, %L, 'Glúteos')$q$, co, M),
       format($q$insert into programs (coach_id, client_id, title, weeks, days_per_week) values (%L, %L, %L, 4, 3)$q$, co, cl, M),
       format($q$insert into program_exercises (program_id, exercise_id, week, day, position, set_scheme, set_type, rest_seconds)
          select p.id, e.id, 1, 1, 1, '3x10', 'normal', 90
          from programs p, exercises e where p.title = %L and e.name = %L$q$, M, M),
       format($q$update program_exercises set hidden = true, rest_seconds = 60
+         where program_id = (select id from programs where title = %L)$q$, M),
+      format($q$update program_exercises set position = 2
          where program_id = (select id from programs where title = %L)$q$, M),
       format($q$select public.set_active_program((select id from programs where title = %L))$q$, M)));
 
