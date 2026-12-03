@@ -136,7 +136,7 @@ export default function CoachDashboard() {
     { label: "Clientas", value: num(clients.length) },
     { label: "Check-ins por revisar", value: num(checkins.length), tone: checkins.length > 0 ? "text-accent" : "" },
     { label: "En riesgo", value: num(atRisk.length), tone: atRisk.length > 0 ? "text-danger" : "" },
-    { label: "Mensajes sin leer", value: num(unreadTotal), tone: unreadTotal > 0 ? "text-accent" : "" },
+    { label: "Mensajes sin leer", value: num(unreadTotal), tone: unreadTotal > 0 ? "text-accent" : "", href: "/coach/mensajes" },
     { label: "Sugerencias nuevas", value: num(newSuggestions), tone: newSuggestions > 0 ? "text-accent" : "", href: "/coach/sugerencias" },
   ];
 

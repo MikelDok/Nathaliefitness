@@ -2,10 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Dumbbell, HelpCircle, LayoutDashboard, Lightbulb, ListVideo, LogOut, Salad, type LucideIcon,
+  Dumbbell, HelpCircle, LayoutDashboard, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
+  type LucideIcon,
 } from "lucide-react";
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import { unreadTotal } from "@/lib/chat";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
@@ -20,12 +23,25 @@ const nav: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/coach/ejercicios", label: "Ejercicios", Icon: ListVideo },
   { href: "/coach/sugerencias", label: "Sugerencias", Icon: Lightbulb },
   { href: "/coach/faqs", label: "FAQs", Icon: HelpCircle },
+  { href: "/coach/mensajes", label: "Mensajes", Icon: MessageCircle },
 ];
+
+/** Contador de no leídos sobre la pestaña Mensajes (invertido si la pestaña está activa). */
+function Badge({ n, active, className = "" }: { n: number; active: boolean; className?: string }) {
+  if (n <= 0) return null;
+  return (
+    <span aria-hidden
+      className={`figure flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] tracking-normal ${active ? "bg-accent-ink text-accent" : "bg-accent text-accent-ink"} ${className}`}>
+      {n > 99 ? "99+" : n}
+    </span>
+  );
+}
 
 export default function CoachHeader() {
   const router = useRouter();
   const path = usePathname();
   const [name, setName] = useState("");
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     if (!requireAuth) return;
@@ -40,7 +56,48 @@ export default function CoachHeader() {
     });
   }, []);
 
+  // No leídos: al entrar, con Realtime (nuevos y leídos), al volver a la
+  // pestaña y al cambiar de pantalla (p. ej. al salir de un chat ya leído)
+  const uidRef = useRef("");
+  const refreshUnread = useCallback(async () => {
+    const sb = getSupabase();
+    if (!sb || !uidRef.current) return;
+    setUnread(await unreadTotal(sb, uidRef.current));
+  }, []);
+  useEffect(() => {
+    if (!requireAuth) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    let channel: RealtimeChannel | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const reload = () => { clearTimeout(timer); timer = setTimeout(() => void refreshUnread(), 300); };
+    const onVisible = () => { if (document.visibilityState === "visible") reload(); };
+    let alive = true;
+    sb.auth.getUser().then(({ data }) => {
+      if (!alive || !data.user) return;
+      uidRef.current = data.user.id;
+      void refreshUnread();
+      channel = sb.channel("bandeja:contador")
+        .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, reload)
+        .subscribe();
+    });
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (channel) sb.removeChannel(channel);
+    };
+  }, [refreshUnread]);
+  useEffect(() => { void refreshUnread(); }, [path, refreshUnread]);
+
   const isActive = (href: string) => (href === "/coach" ? path === "/coach" : path.startsWith(href));
+
+  /** "Mensajes, 3 sin leer" para lectores de pantalla; el resto, su etiqueta. */
+  const badgeLabel = (href: string, label: string) =>
+    href === "/coach/mensajes" && unread > 0 ? `${label}, ${unread} sin leer` : undefined;
 
   async function signOut() {
     const sb = getSupabase();
@@ -74,8 +131,14 @@ export default function CoachHeader() {
           const active = isActive(href);
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              aria-label={badgeLabel(href, label)}
               className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${active ? "bg-accent text-accent-ink" : "bg-surface text-muted"}`}>
-              <Icon size={20} strokeWidth={1.75} aria-hidden />
+              <span className="relative">
+                <Icon size={20} strokeWidth={1.75} aria-hidden />
+                {href === "/coach/mensajes" && (
+                  <Badge n={unread} active={active} className="absolute -right-3 -top-2" />
+                )}
+              </span>
               <span className="max-w-full truncate">{label}</span>
             </Link>
           );
@@ -86,9 +149,11 @@ export default function CoachHeader() {
           const active = isActive(href);
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              aria-label={badgeLabel(href, label)}
               className={`chip shrink-0 gap-1.5 ${active ? "chip-active" : ""}`}>
               <Icon size={16} strokeWidth={1.75} aria-hidden />
               {label}
+              {href === "/coach/mensajes" && <Badge n={unread} active={active} />}
             </Link>
           );
         })}

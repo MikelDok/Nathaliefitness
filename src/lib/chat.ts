@@ -61,3 +61,27 @@ export function messageTime(iso: string): string {
   if (sameDay) return time;
   return `${d.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" })}, ${time}`;
 }
+
+/** Vista previa de un mensaje en la bandeja: el texto, o "Foto" / "Vídeo" si es un archivo. */
+export function messagePreview(m: Pick<ChatMessage, "kind" | "body">): string {
+  if (m.kind === "image") return "Foto";
+  if (m.kind === "video") return "Vídeo";
+  return (m.body || "").replace(/\s+/g, " ").trim();
+}
+
+/**
+ * Hora de la bandeja, como en WhatsApp: "14:05" si es de hoy, "Ayer",
+ * el día de la semana si es de los últimos 7 días, y si no "12/03/26".
+ */
+export function inboxTime(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(d)) / 86400000);
+  if (days <= 0) return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  if (days === 1) return "Ayer";
+  if (days < 7) {
+    const w = d.toLocaleDateString("es-ES", { weekday: "long" });
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  return d.toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit" });
+}

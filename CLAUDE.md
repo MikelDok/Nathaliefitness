@@ -69,7 +69,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     impresa de la compra siguen en papel blanco con hex (solo heredan la
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
-    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips.
+    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 7
+    pestañas; Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -168,6 +169,19 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `profiles.coach_id`. Si falla un envío, el texto se queda en el campo y el
   error real de Supabase va a la consola (`[Chat]`). Ficheros del chat en el bucket privado `chat-media`,
   carpeta `{client_id}/…`, controlados por `in_chat_thread()`.
+- **Bandeja de chats** (`/coach/mensajes`, pestaña "Mensajes" del panel con
+  contador de no leídos): una fila por clienta con el último mensaje
+  (`messagePreview`: texto, "Foto" o "Vídeo"), hora relativa (`inboxTime`
+  en `src/lib/chat.ts`) y no leídos (de la clienta con `read_at` null).
+  Última actividad primero; sin mensajes, al final. Abre el chat de la
+  ficha. Sin migración: lee `messages` con la RLS y agrega en el cliente
+  (los 300 mensajes más recientes y, si no basta, una consulta por clienta
+  que falte), y se refresca con Realtime (INSERT y UPDATE de `messages`),
+  al volver a la pestaña y, en el contador, al cambiar de pantalla.
+  **Mejora futura** si crecen las clientas o los mensajes: una vista o RPC
+  (`distinct on (client_id)` + recuento de no leídos) que devuelva una fila
+  por hilo; hoy `unreadByThread` trae una fila por mensaje sin leer (tope
+  de 1000 filas de la API).
 - Citas: no se borran (sin policy de delete); se cancelan con `status`.
 - Registro de series (`exercise_logs`): **un registro por clienta, ejercicio
   del programa y día** (índice único, 0015) y **guardado automático** desde
