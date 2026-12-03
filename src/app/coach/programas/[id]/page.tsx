@@ -218,7 +218,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
       source.map((r) => ({
         program_id: id, exercise_id: r.exercise_id, week: week + 1,
         day: r.day, position: r.position, set_scheme: r.set_scheme, set_type: r.set_type,
-        rest_seconds: r.rest_seconds, hidden: r.hidden,
+        rest_seconds: r.rest_seconds, hidden: r.hidden, coach_notes: r.coach_notes,
       }))
     );
     if (error) setMsg("No se pudo copiar la semana.");
