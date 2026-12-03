@@ -5,8 +5,14 @@ import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { BookOpen, BookmarkPlus, Camera, Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed, X } from "lucide-react";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
+import MacroFields from "@/components/MacroFields";
+import { DishThumb, PhotoField, usePhotoDraft } from "@/components/RecipePhoto";
+import { demo, demoRecipeLibrary } from "@/lib/demo-data";
+import {
+  dishOf, fetchLibrary, groupRecipes, removePhotoIfUnused, toLines, type Recipe, type RecipeCategory,
+} from "@/lib/recipes";
 import { MEAL_SLOTS as slots, MAX_MEAL_WEEKS, sortBySlot, currentWeek } from "@/lib/meals";
 import { parseNum, round1 } from "@/lib/numbers";
 import { fmtNum } from "@/lib/progress";
@@ -23,8 +29,18 @@ type Plan = {
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string; prep_minutes: number | null;
   kcal: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
-  ingredients: string[] | null; instructions: string | null;
+  ingredients: string[] | null; instructions: string | null; photo_url: string | null;
 };
+
+/** Demo (sin Supabase): un plan de ejemplo en memoria para probar el editor. */
+const DEMO_PLAN: Plan = { id: "demo", title: "Plan de ejemplo", kcal_target: 1910, protein_g: 114, fat_g: 61, carbs_g: 209, weeks: 1, starts_on: null };
+const demoMeals = (): Meal[] => demo.mealDay.meals.map((m, i) => ({
+  id: `dm${i}`, week: 1, day: 1, slot: m.slot, name: m.name, prep_minutes: null,
+  kcal: m.kcal, protein_g: m.protein, fat_g: null, carbs_g: null,
+  ingredients: m.ingredients, instructions: m.instructions, photo_url: m.photo_url,
+}));
+const demoId = () => `demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+const DEMO_NOTE = "En la demo esto no se guarda.";
 
 export default function EditorPlan({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -50,10 +66,24 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const nameRef = useRef<HTMLInputElement>(null);
   const del = useConfirm(); // borrado con doble toque
   const [loading, setLoading] = useState(true);
+  const photo = usePhotoDraft();
+  const [me, setMe] = useState("");
+  // biblioteca de recetas (se carga al abrir "Añadir desde biblioteca" o "Guardar como receta")
+  const [lib, setLib] = useState<{ categories: RecipeCategory[]; recipes: Recipe[] } | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [pickCat, setPickCat] = useState<string | null>(null); // id, "none" = sin categoría
+  // "Guardar como receta": comida elegida y categoría
+  const [toRecipe, setToRecipe] = useState<{ meal: Meal; categoryId: string } | null>(null);
+  const [rowMsg, setRowMsg] = useState<{ id: string; text: string } | null>(null);
 
   async function load() {
     const sb = getSupabase();
-    if (!sb) { setLoading(false); return; }
+    if (!sb) {
+      if (loading) { setPlan(DEMO_PLAN); setMeals(demoMeals()); }
+      setLoading(false);
+      return;
+    }
+    if (!me) sb.auth.getUser().then(({ data }) => setMe(data.user?.id || ""));
     const [{ data: p }, { data: ms }] = await Promise.all([
       sb.from("meal_plans").select("id,title,kcal_target,protein_g,fat_g,carbs_g,weeks,starts_on").eq("id", id).maybeSingle(),
       sb.from("meals").select("*").eq("meal_plan_id", id).order("week").order("day").order("slot"),
@@ -80,7 +110,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     return {
       slot, name: name.trim(),
       kcal: k ?? 0, protein_g: p ?? 0, fat_g: f ?? 0, carbs_g: c ?? 0,
-      ingredients: ingredients.trim() ? ingredients.split("\n").map((s) => s.trim()).filter(Boolean) : null,
+      ingredients: toLines(ingredients),
       instructions: instructions.trim() || null,
     };
   }
@@ -88,6 +118,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   function clearForm() {
     setName(""); setKcal(""); setProt(""); setFat(""); setCarbs("");
     setIngredients(""); setInstructions("");
+    photo.reset(null);
   }
 
   async function add() {
@@ -95,11 +126,74 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     const fields = readForm();
     if (!fields) return;
     const sb = getSupabase();
-    if (!sb) return;
-    const { error } = await sb.from("meals").insert({ meal_plan_id: id, week, day, ...fields });
-    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo añadir la comida."); return; }
+    setSaving(true);
+    const ph = await photo.commit(sb, me);
+    if ("error" in ph) { setSaving(false); return; }
+    if (!sb) {
+      setMeals([...meals, { id: demoId(), week, day, prep_minutes: null, ...fields, photo_url: ph.url }]);
+      setSaving(false); clearForm();
+      return;
+    }
+    const { error } = await sb.from("meals").insert({ meal_plan_id: id, week, day, ...fields, photo_url: ph.url });
+    setSaving(false);
+    if (error) {
+      console.error("[Nutrición]", error);
+      if (ph.uploaded) void removePhotoIfUnused(sb, ph.url); // la foto nueva no la usa nadie
+      setMsg("No se pudo añadir la comida.");
+      return;
+    }
     clearForm();
     load();
+  }
+
+  // ---------- Biblioteca de recetas ----------
+  async function ensureLibrary() {
+    if (lib) return lib;
+    const sb = getSupabase();
+    const next = sb ? await fetchLibrary(sb) : demoRecipeLibrary();
+    if (sb && "error" in next && next.error) setMsg("No se pudo cargar la biblioteca (¿falta la migración 0020?).");
+    setLib(next);
+    return next;
+  }
+
+  async function openPicker() {
+    setMsg(null);
+    setPicker(true);
+    const l = await ensureLibrary();
+    const groups = groupRecipes(l.categories, l.recipes);
+    setPickCat(groups[0] ? groups[0].category?.id ?? "none" : null);
+  }
+
+  /** Copia la receta en el formulario: Nathalie puede retocarla antes de Añadir. */
+  function pickRecipe(r: Recipe) {
+    setName(r.name);
+    setKcal(field(r.kcal)); setProt(field(r.protein_g)); setFat(field(r.fat_g)); setCarbs(field(r.carbs_g));
+    setIngredients((r.ingredients || []).join("\n"));
+    setInstructions(r.instructions || "");
+    photo.reset(r.photo_url);
+    setPicker(false);
+    setMsg(`"${r.name}" copiada al formulario: revísala y pulsa Añadir comida.`);
+    nameRef.current?.focus({ preventScroll: true });
+  }
+
+  async function startToRecipe(m: Meal) {
+    setRowMsg(null);
+    const l = await ensureLibrary();
+    setToRecipe({ meal: m, categoryId: l.categories[0]?.id || "" });
+  }
+
+  /** Guarda una comida del plan en la biblioteca (copia; la foto se comparte, no se duplica). */
+  async function saveToRecipe() {
+    if (!toRecipe) return;
+    const { meal, categoryId } = toRecipe;
+    const sb = getSupabase();
+    if (!sb) { setToRecipe(null); setRowMsg({ id: meal.id, text: DEMO_NOTE }); return; }
+    const { data, error } = await sb.from("recipes")
+      .insert({ coach_id: me, category_id: categoryId || null, ...dishOf(meal) }).select("id").single();
+    if (error) { console.error("[Nutrición]", error); setRowMsg({ id: meal.id, text: "No se pudo guardar como receta." }); return; }
+    setToRecipe(null);
+    setLib(null); // se recarga la próxima vez
+    setRowMsg({ id: meal.id, text: data ? "Guardada en Recetas." : "" });
   }
 
   /** Carga una comida en el formulario lateral para editarla. */
@@ -110,6 +204,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     setKcal(field(m.kcal)); setProt(field(m.protein_g)); setFat(field(m.fat_g)); setCarbs(field(m.carbs_g));
     setIngredients((m.ingredients || []).join("\n"));
     setInstructions(m.instructions || "");
+    photo.reset(m.photo_url);
+    setPicker(false);
     // en el móvil el formulario está debajo de la lista
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     nameRef.current?.focus({ preventScroll: true });
@@ -128,34 +224,63 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     const fields = readForm();
     if (!fields) return;
     const sb = getSupabase();
-    if (!sb) return;
     setSaving(true);
-    const { error } = await sb.from("meals").update(fields).eq("id", editing.id);
+    const ph = await photo.commit(sb, me);
+    if ("error" in ph) { setSaving(false); return; }
+    if (!sb) {
+      setMeals(meals.map((m) => (m.id === editing.id ? { ...m, ...fields, photo_url: ph.url } : m)));
+      setSaving(false); cancelEdit();
+      return;
+    }
+    const { error } = await sb.from("meals").update({ ...fields, photo_url: ph.url }).eq("id", editing.id);
     setSaving(false);
-    if (error) { console.error("[Nutrición]", error); setMsg("No se pudieron guardar los cambios."); return; }
+    if (error) {
+      console.error("[Nutrición]", error);
+      if (ph.uploaded) void removePhotoIfUnused(sb, ph.url);
+      setMsg("No se pudieron guardar los cambios.");
+      return;
+    }
+    // la foto anterior solo se borra si ninguna otra comida ni receta la usa (policy de la 0020)
+    if (editing.photo_url && editing.photo_url !== ph.url) void removePhotoIfUnused(sb, editing.photo_url);
     cancelEdit();
     load();
   }
 
-  async function remove(mealId: string) {
-    if (!del.confirm(mealId)) return;
+  async function remove(m: Meal) {
+    if (!del.confirm(m.id)) return;
     const sb = getSupabase();
-    if (!sb) return;
-    if (editing?.id === mealId) cancelEdit();
-    await sb.from("meals").delete().eq("id", mealId);
+    if (editing?.id === m.id) cancelEdit();
+    if (!sb) { setMeals(meals.filter((x) => x.id !== m.id)); return; }
+    const { error } = await sb.from("meals").delete().eq("id", m.id);
+    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo quitar la comida."); return; }
+    void removePhotoIfUnused(sb, m.photo_url);
+    load();
+  }
+
+  /** Copia de la comida en el mismo día y franja (con su foto), para variar una parte. */
+  async function duplicate(m: Meal) {
+    setMsg(null); setRowMsg(null);
+    const { id: _id, ...rest } = m;
+    void _id;
+    const sb = getSupabase();
+    if (!sb) { setMeals([...meals, { ...rest, id: demoId() }]); return; }
+    const { error } = await sb.from("meals").insert({ meal_plan_id: id, ...rest });
+    if (error) { console.error("[Nutrición]", error); setRowMsg({ id: m.id, text: "No se pudo duplicar." }); return; }
     load();
   }
 
   async function copyDayToNext() {
     setMsg(null);
     const sb = getSupabase();
-    if (!sb || day >= 7) return;
+    if (day >= 7) return;
+    if (!sb) { setMsg(DEMO_NOTE); return; }
     if (dayMeals.length === 0) { setMsg("Este día está vacío."); return; }
     if (weekMeals.some((m) => m.day === day + 1)) { setMsg(`El día ${day + 1} ya tiene comidas.`); return; }
     const { error } = await sb.from("meals").insert(dayMeals.map((m) => ({
       meal_plan_id: id, week, day: day + 1, slot: m.slot, name: m.name,
+      prep_minutes: m.prep_minutes,
       kcal: m.kcal, protein_g: m.protein_g, fat_g: m.fat_g, carbs_g: m.carbs_g,
-      ingredients: m.ingredients, instructions: m.instructions,
+      ingredients: m.ingredients, instructions: m.instructions, photo_url: m.photo_url,
     })));
     if (error) setMsg("No se pudo copiar el día.");
     else { setMsg(`Día ${day} copiado al ${day + 1}.`); load(); }
@@ -165,14 +290,15 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   async function copyWeekToNext() {
     setMsg(null);
     const sb = getSupabase();
-    if (!sb || week >= weeks) return;
+    if (week >= weeks) return;
+    if (!sb) { setMsg(DEMO_NOTE); return; }
     if (weekMeals.length === 0) { setMsg("Esta semana está vacía, nada que copiar."); return; }
     if (meals.some((m) => (m.week || 1) === week + 1)) { setMsg(`La semana ${week + 1} ya tiene comidas.`); return; }
     const { error } = await sb.from("meals").insert(weekMeals.map((m) => ({
       meal_plan_id: id, week: week + 1, day: m.day, slot: m.slot, name: m.name,
       prep_minutes: m.prep_minutes,
       kcal: m.kcal, protein_g: m.protein_g, fat_g: m.fat_g, carbs_g: m.carbs_g,
-      ingredients: m.ingredients, instructions: m.instructions,
+      ingredients: m.ingredients, instructions: m.instructions, photo_url: m.photo_url,
     })));
     if (error) setMsg("No se pudo copiar la semana.");
     else { setMsg(`Semana ${week} copiada a la ${week + 1}.`); load(); }
@@ -182,7 +308,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   async function savePlan() {
     setPlanMsg(null);
     const sb = getSupabase();
-    if (!sb || !plan) return;
+    if (!plan) return;
+    if (!sb) { setPlanMsg(DEMO_NOTE); return; }
     const withMeals = [...new Set(meals.map((m) => m.week || 1))].filter((w) => w > planWeeks).sort((a, b) => a - b);
     if (withMeals.length) {
       setPlanMsg(`${withMeals.length > 1 ? "Las semanas" : "La semana"} ${withMeals.join(", ")} ${withMeals.length > 1 ? "tienen" : "tiene"} comidas: vacíala${withMeals.length > 1 ? "s" : ""} antes de quitarla${withMeals.length > 1 ? "s" : ""}.`);
@@ -247,19 +374,51 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
             ) : (
               <ul className="divide-y divide-line">
                 {dayMeals.map((m) => (
-                  <li key={m.id} className="flex items-start justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="eyebrow">{m.slot}</p>
-                      <p className="mt-1 truncate text-sm font-medium">{m.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">{num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}</p>
+                  <li key={m.id} className="py-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="eyebrow">{m.slot}</p>
+                        <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
+                          <span className="truncate">{m.name}</span>
+                          {m.photo_url && <Camera size={14} strokeWidth={1.75} aria-label="Con foto" className="shrink-0 text-muted" />}
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted">{num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}</p>
+                      </div>
+                      <div className="flex shrink-0 items-center">
+                        <button onClick={() => startEdit(m)} aria-label={`Editar ${m.name}`} aria-pressed={editing?.id === m.id}
+                          className={`flex h-9 w-9 items-center justify-center rounded-full ${editing?.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
+                          <Pencil {...ICON} />
+                        </button>
+                        <button onClick={() => duplicate(m)} aria-label={`Duplicar ${m.name}`} title="Duplicar"
+                          className="flex h-9 w-9 items-center justify-center rounded-full text-ink">
+                          <Copy {...ICON} />
+                        </button>
+                        <button onClick={() => (toRecipe?.meal.id === m.id ? setToRecipe(null) : startToRecipe(m))}
+                          aria-label={`Guardar ${m.name} como receta`} aria-expanded={toRecipe?.meal.id === m.id} title="Guardar como receta"
+                          className={`flex h-9 w-9 items-center justify-center rounded-full ${toRecipe?.meal.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
+                          <BookmarkPlus {...ICON} />
+                        </button>
+                        <DeleteButton armed={del.pending === m.id} onClick={() => remove(m)} label={`Quitar ${m.name}`} />
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center">
-                      <button onClick={() => startEdit(m)} aria-label={`Editar ${m.name}`} aria-pressed={editing?.id === m.id}
-                        className={`flex h-9 w-9 items-center justify-center rounded-full ${editing?.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
-                        <Pencil {...ICON} />
-                      </button>
-                      <DeleteButton armed={del.pending === m.id} onClick={() => remove(m.id)} label={`Quitar ${m.name}`} />
-                    </div>
+                    {toRecipe?.meal.id === m.id && (
+                      <div className="mt-2 space-y-2 rounded-xl bg-surface p-3">
+                        <p className="text-xs text-muted">Guardar como receta (una copia) en la categoría:</p>
+                        <div className="flex items-center gap-2">
+                        <select value={toRecipe.categoryId} aria-label="Categoría de la receta"
+                          onChange={(e) => setToRecipe({ meal: m, categoryId: e.target.value })}
+                          className="field min-w-0 flex-1 bg-raised py-2">
+                          <option value="">Sin categoría</option>
+                          {(lib?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                        </select>
+                        <button onClick={saveToRecipe} className="chip shrink-0 bg-ink text-bg">Guardar</button>
+                        <button onClick={() => setToRecipe(null)} aria-label="Cancelar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted">
+                          <X size={18} strokeWidth={1.75} aria-hidden />
+                        </button>
+                        </div>
+                      </div>
+                    )}
+                    {rowMsg?.id === m.id && rowMsg.text && <p className="mt-1 text-xs text-accent" role="status">{rowMsg.text}</p>}
                   </li>
                 ))}
               </ul>
@@ -285,6 +444,60 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                 ? `Editar comida · ${weeks > 1 ? `semana ${editing.week || 1}, ` : ""}día ${editing.day}`
                 : `Añadir comida ${weeks > 1 ? `a la semana ${week}, día ${day}` : `al día ${day}`}`}
             </p>
+            {!editing && (picker ? (
+              <div className="space-y-2 rounded-xl bg-raised p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium">Elige una receta</p>
+                  <button onClick={() => setPicker(false)} aria-label="Cerrar la biblioteca"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted">
+                    <X size={18} strokeWidth={1.75} aria-hidden />
+                  </button>
+                </div>
+                {!lib ? (
+                  <p className="text-xs text-muted">Cargando…</p>
+                ) : lib.recipes.length === 0 ? (
+                  <p className="text-xs text-muted">
+                    Tu biblioteca está vacía. Crea recetas en <Link href="/coach/recetas" className="text-accent underline">Recetas</Link> o
+                    guarda una comida del plan con el icono de marcador.
+                  </p>
+                ) : (() => {
+                  const groups = groupRecipes(lib.categories, lib.recipes);
+                  const current = groups.find((g) => (g.category?.id ?? "none") === pickCat) ?? groups[0];
+                  return (
+                    <>
+                      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Categorías de recetas">
+                        {groups.map((g) => {
+                          const key = g.category?.id ?? "none";
+                          return (
+                            <button key={key} onClick={() => setPickCat(key)} role="tab" aria-selected={current === g}
+                              className={`${chip(current === g)} ${current === g ? "" : "bg-surface"}`}>
+                              {g.category?.name ?? "Sin categoría"}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <ul className="max-h-72 divide-y divide-line overflow-y-auto">
+                        {current.recipes.map((r) => (
+                          <li key={r.id}>
+                            <button onClick={() => pickRecipe(r)} className="flex w-full items-center gap-3 py-2 text-left">
+                              <DishThumb url={r.photo_url} alt="" size={40} />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm">{r.name}</span>
+                                <span className="block text-xs text-muted">{r.kcal != null ? `${num(r.kcal)} kcal` : "Sin kcal"}</span>
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+              <button onClick={openPicker} className="chip w-full justify-center gap-1.5 bg-raised text-ink">
+                <BookOpen size={14} strokeWidth={1.75} aria-hidden /> Añadir desde biblioteca
+              </button>
+            ))}
             <div className="flex gap-2">
               <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Momento"
                 className="field w-auto bg-raised">
@@ -294,24 +507,19 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                 placeholder="Nombre del plato" aria-label="Nombre del plato"
                 className="field min-w-0 flex-1 bg-raised" />
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              {[["kcal", kcal, setKcal], ["Prot", prot, setProt], ["Grasa", fat, setFat], ["Carbs", carbs, setCarbs]].map(([ph, v, set]) => (
-                <input key={ph as string} value={v as string}
-                  onChange={(e) => (set as (s: string) => void)(e.target.value)}
-                  type="text" inputMode="decimal" placeholder={ph as string} aria-label={`${ph} de la comida`}
-                  className="field figure min-w-0 bg-raised px-2 text-center text-base placeholder:font-sans placeholder:text-xs placeholder:font-normal" />
-              ))}
-            </div>
+            <MacroFields what="de la comida" values={[kcal, prot, fat, carbs]}
+              onChange={(i, v) => [setKcal, setProt, setFat, setCarbs][i](v)} />
             <textarea value={ingredients} onChange={(e) => setIngredients(e.target.value)}
               placeholder={"Ingredientes (uno por línea):\n200 g lentejas\n100 g remolacha cocida"} rows={3}
               aria-label="Ingredientes" className="field bg-raised" />
             <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)}
               placeholder="Instrucciones (opcional)" rows={2}
               aria-label="Instrucciones" className="field bg-raised" />
-            {msg && <p className="text-xs text-accent">{msg}</p>}
+            <PhotoField draft={photo} alt={name} />
+            {msg && <p className="text-xs text-accent" role="status">{msg}</p>}
             {editing ? (
               <div className="flex gap-2">
-                <button onClick={saveEdit} disabled={saving} className="btn-primary flex-1">
+                <button onClick={saveEdit} disabled={saving || photo.busy} className="btn-primary flex-1">
                   {saving ? "Guardando…" : "Guardar cambios"}
                 </button>
                 <button onClick={cancelEdit} className="chip bg-raised px-5 text-ink">
@@ -319,8 +527,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                 </button>
               </div>
             ) : (
-              <button onClick={add} className="btn-primary w-full">
-                <Plus size={18} strokeWidth={2.25} aria-hidden /> Añadir comida
+              <button onClick={add} disabled={saving || photo.busy} className="btn-primary w-full">
+                <Plus size={18} strokeWidth={2.25} aria-hidden /> {saving ? "Añadiendo…" : "Añadir comida"}
               </button>
             )}
           </section>
