@@ -267,13 +267,13 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   seguridad: la RLS no cambia (los registros antiguos conservan el nombre) y
   Entreno filtra `hidden = false`. Duplicar y copiar semana lo copian.
 - Tema claro/oscuro: `html[data-theme="light"]` redefine los tokens en
-  `globals.css` (contraste AA comprobado; acento claro `#a8193f`). Preferencia
+  `globals.css` (contraste AA comprobado; acento claro `#745824`). Preferencia
   en `localStorage["nea:theme"]` (`dark` por defecto | `light` | `system`),
   lógica en `src/lib/theme.ts`. Script inline en el `<head>` del layout raíz
   (sin parpadeo) + `ThemeSync` (reaplica tras el remontaje de Strict Mode en
   desarrollo y sigue a "Sistema"). Selector `ThemeSwitcher` en Perfil y en la
   cabecera del panel. El informe imprimible es papel blanco en ambos temas
-  (sus hex son intencionados); el manifest se queda en el bg oscuro (`#170a1a`).
+  (sus hex son intencionados); el manifest se queda en el bg oscuro (`#0b0b0c`).
 - **Fechas de calendario en hora local**: `src/lib/dates.ts` es la fuente
   única (`localDay`, `localMonday`, `parseLocalDay`, `addDays`) para
   `performed_at`, `logged_on` (hábitos y agua), `week_start` (check-ins),
