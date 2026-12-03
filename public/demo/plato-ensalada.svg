@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><!-- Ilustración propia para el modo demo -->
+<rect width="400" height="400" fill="#2f3a33"/>
+<circle cx="200" cy="200" r="160" fill="#efeae2"/><circle cx="200" cy="200" r="128" fill="#f7f4ee"/>
+<g fill="#6f9a4e"><ellipse cx="160" cy="160" rx="46" ry="24" transform="rotate(-30 160 160)"/><ellipse cx="246" cy="168" rx="44" ry="22" transform="rotate(25 246 168)"/><ellipse cx="200" cy="250" rx="50" ry="24"/></g>
+<g fill="#8a5a3c"><circle cx="184" cy="196" r="7"/><circle cx="200" cy="206" r="7"/><circle cx="214" cy="192" r="7"/><circle cx="196" cy="186" r="6"/><circle cx="224" cy="210" r="6"/><circle cx="176" cy="214" r="6"/></g>
+<g fill="#8e2f4f"><circle cx="150" cy="220" r="14"/><circle cx="258" cy="236" r="13"/></g>
+<g fill="#fbf7ef"><rect x="226" y="140" width="22" height="22" rx="4"/><rect x="140" y="248" width="20" height="20" rx="4"/></g>
+<g fill="#c9a88a"><rect x="232" y="252" width="30" height="16" rx="6"/><rect x="150" y="136" width="28" height="14" rx="6"/></g>
+</svg>

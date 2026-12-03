@@ -2,6 +2,7 @@
 // las pantallas leerán de Supabase; mientras tanto, la app es 100% navegable.
 
 import type { Measurement } from "@/lib/measurements";
+import type { Recipe, RecipeCategory } from "@/lib/recipes";
 import { toDay, type LoadLog } from "@/lib/progress";
 
 export const demo = {
@@ -60,10 +61,17 @@ export const demo = {
     day: 1,
     macros: { protein: 114, fat: 61, carbs: 209, kcal: 1910 },
     meals: [
-      { slot: "Desayuno", name: "Tostada de fiambre de pollo, mozzarella y fruta", kcal: 492, protein: 35 },
-      { slot: "Almuerzo", name: "Arroz blanco, contramuslo y verduras", kcal: 734, protein: 33 },
-      { slot: "Snack", name: "Queso fresco batido, fruta y frutos secos", kcal: 486, protein: 34 },
-      { slot: "Cena", name: "Ensalada de lentejas, remolacha, atún y feta", kcal: 486, protein: 34 },
+      { slot: "Desayuno", name: "Tostada de jamón serrano y tomate", kcal: 492, protein: 35,
+        ingredients: ["- 60 g pan integral", "- 40 g jamón serrano", "- 1 tomate rallado", "- 5 ml aceite de oliva"],
+        instructions: "Tuesta el pan, unta el tomate y añade el jamón y un hilo de aceite.",
+        photo_url: "/demo/plato-tostada.svg" },
+      { slot: "Almuerzo", name: "Arroz blanco, contramuslo y verduras", kcal: 734, protein: 33,
+        ingredients: ["70 g arroz blanco", "150 g contramuslo de pollo", "200 g verduras salteadas"], instructions: null, photo_url: null },
+      { slot: "Snack", name: "Queso fresco batido, fruta y frutos secos", kcal: 486, protein: 34,
+        ingredients: null, instructions: null, photo_url: null },
+      { slot: "Cena", name: "Ensalada de lentejas, remolacha, atún y feta", kcal: 486, protein: 34,
+        ingredients: ["200 g lentejas cocidas", "100 g remolacha cocida", "1 lata de atún al natural", "30 g queso feta"],
+        instructions: null, photo_url: "/demo/plato-ensalada.svg" },
     ],
   },
 
@@ -141,4 +149,33 @@ export function demoLibrary(): { id: string; name: string; muscle_group: string;
   return [...fromProgram, ...extra.map(([id, name, muscle_group, v]) => ({
     id, name, muscle_group, video_url: v ? "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" : null,
   }))].sort((a, b) => a.name.localeCompare(b.name, "es"));
+}
+
+/**
+ * Biblioteca de recetas de demo (panel de la coach): dos categorías y tres
+ * recetas. Las fotos son ilustraciones propias en public/demo/.
+ */
+export function demoRecipeLibrary(): { categories: RecipeCategory[]; recipes: Recipe[] } {
+  return {
+    categories: [
+      { id: "rc1", name: "Desayunos 300 kcal", position: 1 },
+      { id: "rc2", name: "Comidas 500 kcal", position: 2 },
+    ],
+    recipes: [
+      { id: "r1", category_id: "rc1", name: "Tostada de jamón serrano y tomate",
+        kcal: 310, protein_g: 18, fat_g: 9.5, carbs_g: 38,
+        ingredients: ["- 60 g pan integral", "- 40 g jamón serrano", "- 1 tomate rallado", "- 5 ml aceite de oliva"],
+        instructions: "Tuesta el pan, unta el tomate y añade el jamón y un hilo de aceite.",
+        photo_url: "/demo/plato-tostada.svg" },
+      { id: "r2", category_id: "rc1", name: "Yogur griego con fruta y avena",
+        kcal: 295, protein_g: 21, fat_g: 6, carbs_g: 39.5,
+        ingredients: ["200 g yogur griego 0 %", "30 g copos de avena", "100 g frutos rojos"],
+        instructions: null, photo_url: null },
+      { id: "r3", category_id: "rc2", name: "Ensalada de lentejas, atún y feta",
+        kcal: 486, protein_g: 34, fat_g: 14, carbs_g: 52,
+        ingredients: ["200 g lentejas cocidas", "100 g remolacha cocida", "1 lata de atún al natural", "30 g queso feta"],
+        instructions: "Mezcla todo y aliña con limón, sal y pimienta.",
+        photo_url: "/demo/plato-ensalada.svg" },
+    ],
+  };
 }
