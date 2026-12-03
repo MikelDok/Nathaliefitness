@@ -5,16 +5,8 @@ import Link from "next/link";
 import { ChevronDown, Salad, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
 
-/** Resumen de macros del día: cifras planas, sin tarjeta. */
-function Macros({ items }: { items: [string, string][] }) {
-  return (
-    <section className="grid grid-cols-4 border-y border-line py-3 text-center" aria-label="Macros del día">
-      {items.map(([k, v]) => (
-        <div key={k}><p className="figure text-2xl">{v}</p><p className="eyebrow mt-1 text-[10px]">{k}</p></div>
-      ))}
-    </section>
-  );
-}
+// Decisión de Nathalie: la clienta no ve kcal ni macros (para todas, sin
+// opción por clienta). Siguen en la base y en el panel de la coach.
 
 const compraLink = (
   <Link href="/compra" className="chip shrink-0 gap-1.5 bg-surface text-ink">
@@ -26,13 +18,9 @@ import { requireAuth } from "@/lib/config";
 import { demo } from "@/lib/demo-data";
 import { sortBySlot, currentWeek } from "@/lib/meals";
 
-type Plan = {
-  id: string; title: string; kcal_target: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
-  weeks: number; starts_on: string | null;
-};
+type Plan = { id: string; title: string; weeks: number; starts_on: string | null };
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string;
-  kcal: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
   ingredients: string[] | null; instructions: string | null;
 };
 
@@ -54,7 +42,7 @@ export default function Nutricion() {
       if (!uid) { setLoading(false); return; }
       const { data: p } = await sb
         .from("meal_plans")
-        .select("id,title,kcal_target,protein_g,fat_g,carbs_g,weeks,starts_on")
+        .select("id,title,weeks,starts_on")
         .eq("client_id", uid)
         .order("created_at", { ascending: false })
         .limit(1).maybeSingle();
@@ -63,7 +51,7 @@ export default function Nutricion() {
       // con fecha de inicio, la semana que toca hoy; si no, la 1
       const w = currentWeek(p.starts_on, p.weeks || 1);
       setWeek(w);
-      const { data: ms } = await sb.from("meals").select("*").eq("meal_plan_id", p.id).order("day");
+      const { data: ms } = await sb.from("meals").select("id,week,day,slot,name,ingredients,instructions").eq("meal_plan_id", p.id).order("day");
       const list = (ms as Meal[]) || [];
       setMeals(list);
       const first = list.filter((m) => (m.week || 1) === w).map((m) => m.day).sort((a, b) => a - b)[0];
@@ -78,13 +66,11 @@ export default function Nutricion() {
     return (
       <main className="space-y-7">
         <PageHeader eyebrow="Nutrición" title="Plan de comidas" right={compraLink} />
-        <Macros items={[["Proteínas", `${d.macros.protein} g`], ["Grasas", `${d.macros.fat} g`], ["Carbs", `${d.macros.carbs} g`], ["Kcal", `${d.macros.kcal}`]]} />
         <ul className="divide-y divide-line">
           {d.meals.map((m) => (
             <li key={m.slot} className="py-3.5">
               <p className="eyebrow">{m.slot}</p>
               <p className="mt-1 font-medium leading-snug">{m.name}</p>
-              <p className="mt-1 text-xs text-muted">{m.kcal} kcal · {m.protein} g proteína</p>
             </li>
           ))}
         </ul>
@@ -97,8 +83,6 @@ export default function Nutricion() {
 
   const weekMeals = meals.filter((m) => (m.week || 1) === week);
   const dayMeals = sortBySlot(weekMeals.filter((m) => m.day === day));
-  const tot = (k: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
-    dayMeals.reduce((s, m) => s + (Number(m[k]) || 0), 0);
   const days = [...new Set(weekMeals.map((m) => m.day))].sort((a, b) => a - b);
   const weeks = plan?.weeks || 1;
   /** Al cambiar de semana, se abre su primer día con comidas. */
@@ -141,8 +125,6 @@ export default function Nutricion() {
           )}
           </div>
 
-          <Macros items={[["Proteínas", `${tot("protein_g")} g`], ["Grasas", `${tot("fat_g")} g`], ["Carbs", `${tot("carbs_g")} g`], ["Kcal", `${tot("kcal")}`]]} />
-
           {dayMeals.length === 0 ? (
             <EmptyState icon={UtensilsCrossed}>Este día aún no tiene comidas.</EmptyState>
           ) : (
@@ -156,13 +138,10 @@ export default function Nutricion() {
                     <span className="min-w-0 flex-1">
                       <span className="eyebrow block">{m.slot}</span>
                       <span className="mt-1 block font-medium leading-snug">{m.name}</span>
-                      <span className="mt-1 block text-xs text-muted">
-                        {m.kcal} kcal · P {m.protein_g} · G {m.fat_g} · C {m.carbs_g}
-                      </span>
                     </span>
                     {more && (
                       <ChevronDown size={20} strokeWidth={1.75} aria-hidden
-                        className={`mt-5 shrink-0 text-muted transition-transform ${open === m.id ? "rotate-180" : ""}`} />
+                        className={`shrink-0 self-center text-muted transition-transform ${open === m.id ? "rotate-180" : ""}`} />
                     )}
                   </button>
                   {open === m.id && more && (
