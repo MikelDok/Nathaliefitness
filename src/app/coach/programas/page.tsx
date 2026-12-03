@@ -211,19 +211,21 @@ export default function Programas() {
         <input value={title} onChange={(e) => setTitle(e.target.value)}
           placeholder="Título (p. ej. Hipertrofia · Bloque 1)" aria-label="Título del programa"
           className="field bg-raised" />
-        <div className="flex flex-wrap items-center gap-2">
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Clienta"
-            className="field w-auto min-w-0 flex-1 bg-raised">
-            {clients.length === 0 && <option value="">Sin clientas</option>}
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
-          </select>
-          <label className="flex items-center gap-2 text-xs text-muted">
+        {/* la clienta, en su propia fila: el nombre completo (o con "…" si no cabe) */}
+        <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Clienta"
+          title={clientName(clientId)}
+          className="field truncate bg-raised">
+          {clients.length === 0 && <option value="">Sin clientas</option>}
+          {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
+        </select>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="flex items-center justify-between gap-2 text-xs text-muted">
             Semanas
             <input type="number" min={1} max={12} value={weeks}
               onChange={(e) => setWeeks(+e.target.value || 1)}
               className="field figure w-16 bg-raised px-2 text-center text-base" />
           </label>
-          <label className="flex items-center gap-2 text-xs text-muted">
+          <label className="flex items-center justify-between gap-2 text-xs text-muted">
             Días/semana
             <input type="number" min={1} max={7} value={days}
               onChange={(e) => setDays(+e.target.value || 1)}
