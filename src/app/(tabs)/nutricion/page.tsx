@@ -100,8 +100,8 @@ export default function Nutricion() {
         .from("meal_plans")
         .select("id,title,weeks,starts_on")
         .eq("client_id", uid)
-        .order("created_at", { ascending: false })
-        .limit(1).maybeSingle();
+        .eq("is_active", true) // solo el plan activo (0021); sin activo, estado vacío
+        .maybeSingle();
       if (!p) { setLoading(false); return; }
       setPlan(p);
       // con fecha de inicio, la semana que toca hoy; si no, la 1

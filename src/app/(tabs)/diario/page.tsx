@@ -41,7 +41,7 @@ export default function Diario() {
       sb.from("food_diary").select("id,name,grams,kcal,protein_g,fat_g,carbs_g,barcode")
         .eq("client_id", uid).eq("eaten_on", today).order("created_at"),
       sb.from("meal_plans").select("kcal_target,protein_g,fat_g,carbs_g")
-        .eq("client_id", uid).order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        .eq("client_id", uid).eq("is_active", true).maybeSingle(), // plan activo (0021)
     ]);
     setEntries((fd as Entry[]) || []);
     setTarget(mp as Target | null);

@@ -28,7 +28,7 @@ export default function Compra() {
       const uid = u.user?.id;
       if (!uid) { setLoading(false); return; }
       const { data: plan } = await sb.from("meal_plans").select("id,weeks,starts_on")
-        .eq("client_id", uid).order("created_at", { ascending: false }).limit(1).maybeSingle();
+        .eq("client_id", uid).eq("is_active", true).maybeSingle(); // solo el plan activo (0021)
       if (!plan) { setLoading(false); return; }
       const { data: ms } = await sb.from("meals")
         .select("week,day,ingredients").eq("meal_plan_id", plan.id);
