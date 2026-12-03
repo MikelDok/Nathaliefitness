@@ -11,6 +11,8 @@ import { requireAuth } from "@/lib/config";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { Avatar, ICON } from "@/components/ui";
 
+// En móvil, rejilla de 3 columnas (icono + etiqueta): todas a la vista sin
+// deslizar, con sitio para más filas. Desde md, la fila de chips de siempre.
 const nav: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/coach", label: "Resumen", Icon: LayoutDashboard },
   { href: "/coach/programas", label: "Programas", Icon: Dumbbell },
@@ -37,6 +39,8 @@ export default function CoachHeader() {
       setName(p?.full_name || u.email?.split("@")[0] || "");
     });
   }, []);
+
+  const isActive = (href: string) => (href === "/coach" ? path === "/coach" : path.startsWith(href));
 
   async function signOut() {
     const sb = getSupabase();
@@ -65,9 +69,21 @@ export default function CoachHeader() {
           </button>
         </div>
       </div>
-      <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-5 pb-3 [scrollbar-width:none]" aria-label="Secciones del panel">
+      <nav className="mx-auto grid max-w-5xl grid-cols-3 gap-1.5 px-5 pb-3 md:hidden" aria-label="Secciones del panel">
         {nav.map(({ href, label, Icon }) => {
-          const active = href === "/coach" ? path === "/coach" : path.startsWith(href);
+          const active = isActive(href);
+          return (
+            <Link key={href} href={href} aria-current={active ? "page" : undefined}
+              className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${active ? "bg-accent text-accent-ink" : "bg-surface text-muted"}`}>
+              <Icon size={20} strokeWidth={1.75} aria-hidden />
+              <span className="max-w-full truncate">{label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+      <nav className="mx-auto hidden max-w-5xl gap-1 overflow-x-auto px-5 pb-3 [scrollbar-width:none] md:flex" aria-label="Secciones del panel">
+        {nav.map(({ href, label, Icon }) => {
+          const active = isActive(href);
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
               className={`chip shrink-0 gap-1.5 ${active ? "chip-active" : ""}`}>
