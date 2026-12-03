@@ -232,6 +232,13 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `dateKey`/`parseDateKey` (agenda) son alias de estas.
 - Cifras decimales en pantalla con coma: `fmtNum` / `fmtDelta` de
   `src/lib/progress.ts` (el Excel conserva números).
+- **Cifras escritas a mano**: fuente única `parseNum` (`src/lib/numbers.ts`).
+  Acepta coma o punto decimal; un punto seguido de exactamente 3 cifras es de
+  miles ("1.900" → 1900, "1.900,5" → 1900,5); vacío → null; redondea a 1
+  decimal; devuelve `NaN` si no es una cifra no negativa, para avisar en vez
+  de guardar 0. La usan el alta y el editor de planes de comida; los campos
+  van como `type="text" inputMode="decimal"`. Medidas (Progreso) tiene su
+  propio lector y se queda así.
 - Gráficas de progreso: cálculos puros en `src/lib/progress.ts` (rangos,
   series por medida, kg máximo por sesión y ejercicio, formatos es-ES; las
   fechas `YYYY-MM-DD` se leen como locales con `parseDay`). Gráfica base
@@ -245,9 +252,17 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   el nº de semanas si las que se quitan tienen comidas. "Copiar semana" como
   en programas. No hay duplicado de planes de comida.
 - Lista de la compra: lógica única en `src/lib/shopping.ts` (`parseLine`,
-  `aggregate`, `formatItem`, `toPlainText`). La clienta (`/compra`) elige una
+  `aggregate`, `formatItem`, `toPlainText`). `parseLine` ignora guiones y
+  viñetas al principio ("- 20 g pan wasa"). La clienta (`/compra`) elige una
   semana; la coach (`/coach/nutricion/[id]/compra`) varias, copia texto para
   WhatsApp e imprime una hoja blanca (con hex, como el informe).
+- Macros de nutrición en `numeric(6,1)` (0018) en `meals` y `meal_plans`.
+  **La clienta no ve kcal ni macros** (decisión de Nathalie, para todas, sin
+  opción por clienta): la pestaña Nutrición ni siquiera pide esas columnas.
+  Es presentación, no seguridad: la RLS le deja leerlas. El panel de la coach
+  las muestra y edita. El título del plan lo ve la clienta, así que no debe
+  llevar kcal. Las comidas se editan con el lápiz de cada fila (mismo
+  formulario lateral; conserva plan, semana y día).
 - Franjas de comida: lista y orden únicos en `src/lib/meals.ts` (`MEAL_SLOTS`,
   `sortBySlot`), usados por el editor de la coach y la pestaña de la clienta.
 - Sugerencias (`suggestions`, 0013): la clienta inserta y lee las suyas, sin
@@ -316,8 +331,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 | 0015 | Un registro por clienta, ejercicio y día en `exercise_logs` (borra duplicados previos conservando el más reciente + índice único) |
 | 0016 | `profiles.onboarded_at` (bienvenida vista) + `grant update (onboarded_at)` |
 | 0017 | Reaplica la seguridad de `messages` de la 0010 (en producción quedó sin policies: el chat no enviaba) |
+| 0018 | Macros con decimales: `meals` y `meal_plans` (kcal y g) pasan de `int` a `numeric(6,1)` |
 
-**La siguiente es `0018_…`.**
+**La siguiente es `0019_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -378,6 +394,9 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   instalada (`.status-bar-strip`: iOS pinta la hora en blanco).
 - Series y rangos de repeticiones en el constructor, editables tras añadir
   (`src/lib/scheme.ts`, `SchemeEditor`).
+- Nutrición: macros con decimales (requiere la 0018), editar comidas,
+  ingredientes con guion en la lista de la compra y kcal/macros ocultas a la
+  clienta.
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
