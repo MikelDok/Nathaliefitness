@@ -21,6 +21,10 @@
 --  · Comprobación final: compara una huella (md5) de cada tabla antes y
 --    después de las pruebas y cuenta los restos con __diag__ (debe ser 0).
 --
+-- Pruebas "negativas" (marcadas con 'neg'): lo que NO se debe poder hacer
+-- (p. ej. que la clienta lea recetas). Dan OK si queda bloqueado (error o
+-- 0 filas) y FALLA si se puede.
+--
 -- Cambia el correo si quieres probar con otra clienta.
 -- ============================================================
 
@@ -35,7 +39,7 @@ declare
   tablas constant text[] := array[
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
-    'programs','program_exercises','meal_plans','meals','faqs'];
+    'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -89,7 +93,7 @@ begin
     antes := antes || jsonb_build_object(tb, h);
   end loop;
   execute $q$select md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-            from storage.objects x where bucket_id in ('chat-media', 'progress-photos')$q$ into h;
+            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos')$q$ into h;
   antes := antes || jsonb_build_object('storage.objects', h);
 
   -- ================= PRUEBAS COMO CLIENTA =================
@@ -264,6 +268,77 @@ begin
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'FAQs: crear', 's', jsonb_build_array(
       format($q$insert into faqs (coach_id, question, answer, position) values (%L, %L, %L, 99)$q$, co, M, M)));
+
+    -- ---------- Recetas (0020) ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: crear, renombrar, ordenar y borrar categoría', 's', jsonb_build_array(
+      format($q$insert into recipe_categories (coach_id, name, position) values (%L, %L, 98), (%L, %L, 99)$q$, co, M, co, M || ' 2'),
+      format($q$update recipe_categories set name = %L where coach_id = %L and name = %L$q$, M || ' 3', co, M || ' 2'),
+      format($q$update recipe_categories set position = 97 where coach_id = %L and name = %L$q$, co, M),
+      format($q$delete from recipe_categories where coach_id = %L and name = %L$q$, co, M || ' 3')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: crear (con photo_url), editar, duplicar y borrar; borrar su categoría', 's', jsonb_build_array(
+      format($q$insert into recipe_categories (coach_id, name, position) values (%L, %L, 99)$q$, co, M),
+      format($q$insert into recipes (coach_id, category_id, name, kcal, protein_g, fat_g, carbs_g, ingredients, instructions, photo_url)
+         select %L, id, %L, 310.5, 18, 9.5, 38, '["- 120 g pan", "80 g jamón serrano"]', %L,
+                %L from recipe_categories where coach_id = %L and name = %L$q$,
+        co, M, M, 'https://x.supabase.co/storage/v1/object/public/recipe-photos/' || co || '/' || M || '.jpg', co, M),
+      format($q$update recipes set kcal = 320, photo_url = null where coach_id = %L and name = %L$q$, co, M),
+      format($q$insert into recipes (coach_id, category_id, name, kcal, ingredients, photo_url)
+         select coach_id, category_id, name || ' (copia)', kcal, ingredients, photo_url from recipes where coach_id = %L and name = %L$q$, co, M),
+      format($q$delete from recipe_categories where coach_id = %L and name = %L$q$, co, M),
+      format($q$delete from recipes where coach_id = %L and name = %L$q$, co, M || ' (copia)')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: subir foto (storage recipe-photos, su carpeta)', 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, co || '/' || M || '.jpg')));
+
+    -- set_config: las versiones nuevas de Storage solo dejan borrar filas de
+    -- storage.objects si lo pide la API (la app borra con la API)
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: borrar una foto que no usa nadie',
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, co || '/' || M || '.jpg')),
+      's', jsonb_build_array(
+        $q$select set_config('storage.allow_delete_query', 'true', true)$q$,
+        format($q$delete from storage.objects where bucket_id = 'recipe-photos' and name = %L$q$, co || '/' || M || '.jpg')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: NO borrar una foto que usa una comida', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, co || '/' || M || '.jpg'),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+        format($q$insert into meals (meal_plan_id, week, day, slot, name, photo_url)
+           select id, 1, 1, 'Desayuno', %L, %L from meal_plans where title = %L$q$,
+          M, 'https://x.supabase.co/storage/v1/object/public/recipe-photos/' || co || '/' || M || '.jpg', M)),
+      's', jsonb_build_array(
+        $q$select set_config('storage.allow_delete_query', 'true', true)$q$,
+        format($q$delete from storage.objects where bucket_id = 'recipe-photos' and name = %L$q$, co || '/' || M || '.jpg')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes de comida: comida con foto, duplicarla y guardarla como receta', 's', jsonb_build_array(
+      format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+      format($q$insert into meals (meal_plan_id, week, day, slot, name, kcal, ingredients, photo_url)
+         select id, 1, 1, 'Desayuno', %L, 310, '["120 g pan"]', %L from meal_plans where title = %L$q$,
+        M, 'https://x.supabase.co/storage/v1/object/public/recipe-photos/' || co || '/' || M || '.jpg', M),
+      format($q$insert into meals (meal_plan_id, week, day, slot, name, kcal, ingredients, photo_url)
+         select meal_plan_id, week, day, slot, name, kcal, ingredients, photo_url from meals
+         where name = %L and meal_plan_id = (select id from meal_plans where title = %L)$q$, M, M),
+      format($q$insert into recipes (coach_id, name, kcal, ingredients, photo_url)
+         select %L, name, kcal, ingredients, photo_url from meals
+         where name = %L and meal_plan_id = (select id from meal_plans where title = %L) limit 1$q$, co, M, M)));
+
+    -- lo que la clienta NO debe poder hacer
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO lee recetas ni categorías', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into recipe_categories (coach_id, name) values (%L, %L)$q$, co, M),
+        format($q$insert into recipes (coach_id, name) values (%L, %L)$q$, co, M)),
+      's', jsonb_build_array(
+        $q$select id from recipes union all select id from recipe_categories$q$));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO crea recetas', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into recipes (coach_id, name) values (%L, %L)$q$, cl, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO sube a recipe-photos (su carpeta)', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, cl || '/' || M || '.jpg')));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO sube a recipe-photos (carpeta de la coach)', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, co || '/' || M || '.jpg')));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
@@ -285,7 +360,17 @@ begin
     exception when others then
       -- aquí la subtransacción ya está deshecha y el rol vuelve a ser el administrador
       get stacked diagnostics code = returned_sqlstate, msg = message_text;
-      if msg = 'NEA_OK' then
+      if coalesce((r->>'neg')::boolean, false) then
+        -- prueba negativa: lo correcto es que quede bloqueado
+        if msg = 'NEA_OK' then
+          insert into diag (quien, prueba, resultado, filas)
+          values (r->>'q', r->>'p',
+            case when c > 0 then 'FALLA (debería estar bloqueado)' else 'OK (bloqueado: 0 filas)' end, c);
+        else
+          insert into diag (quien, prueba, resultado, codigo, mensaje)
+          values (r->>'q', r->>'p', 'OK (bloqueado)', code, msg);
+        end if;
+      elsif msg = 'NEA_OK' then
         insert into diag (quien, prueba, resultado, filas)
         values (r->>'q', r->>'p',
           case when c > 0 then 'OK' else 'NO GUARDA (0 filas: la RLS lo descarta sin error)' end, c);
@@ -302,7 +387,7 @@ begin
     despues := despues || jsonb_build_object(tb, h);
   end loop;
   execute $q$select md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-            from storage.objects x where bucket_id in ('chat-media', 'progress-photos')$q$ into h;
+            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos')$q$ into h;
   despues := despues || jsonb_build_object('storage.objects', h);
   select coalesce(array_agg(k), '{}') into cambiadas
     from jsonb_object_keys(antes) k where antes->>k is distinct from despues->>k;
@@ -322,6 +407,8 @@ begin
        + (select count(*) from meal_plans where title = M)
        + (select count(*) from meals where name = M)
        + (select count(*) from faqs where question = M)
+       + (select count(*) from recipe_categories where name like M || '%')
+       + (select count(*) from recipes where name like M || '%')
        + (select count(*) from suggestions where body = M or coach_reply = M)
        + (select count(*) from check_ins where comments = M or coach_reply = M)
        + (select count(*) from client_notes where body = M)
