@@ -37,7 +37,7 @@ export default function LoadsPanel({ logs, compact = false }: { logs: LoadLog[];
           {topPRs(series).map((s) => (
             <li key={s.name}>
               <button onClick={() => setName(s.name)} aria-pressed={s.name === current.name}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs ${s.name === current.name ? "bg-accent text-accent-ink" : "bg-raised text-muted"}`}>
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs ${s.name === current.name ? "bg-ink text-bg" : "bg-raised text-muted"}`}>
                 <Trophy size={14} strokeWidth={1.75} aria-hidden />
                 {s.name} <span className={`figure text-sm ${s.name === current.name ? "" : "text-ink"}`}>{fmtNum(s.pr)} kg</span>
               </button>

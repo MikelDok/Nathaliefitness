@@ -108,7 +108,7 @@ export default function WaterCard() {
             <Minus size={16} strokeWidth={1.75} aria-hidden />
           </button>
           <button onClick={() => change(GLASS)} aria-label="Añadir 250 ml"
-            className="h-9 rounded-full bg-accent px-3 font-display text-xs font-bold uppercase tracking-[0.1em] text-accent-ink">
+            className="h-9 rounded-full bg-ink px-3 font-display text-xs font-bold uppercase tracking-[0.1em] text-bg">
             + 250 ml
           </button>
         </div>

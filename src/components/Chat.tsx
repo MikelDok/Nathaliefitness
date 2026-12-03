@@ -144,7 +144,7 @@ export default function Chat({ clientId }: { clientId: string }) {
             const mine = m.sender_id === me;
             return (
               <div key={m.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[80%] rounded-[18px] px-3.5 py-2 ${mine ? "rounded-br-md bg-accent text-accent-ink" : "rounded-bl-md bg-surface"}`}>
+                <div className={`max-w-[80%] rounded-[18px] px-3.5 py-2 ${mine ? "rounded-br-md bg-ink text-bg" : "rounded-bl-md bg-surface"}`}>
                   {m.kind === "image" && (m.url ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={m.url} alt={m.body || "Foto enviada"} className="mb-1 max-h-64 rounded-lg" />
@@ -157,7 +157,7 @@ export default function Chat({ clientId }: { clientId: string }) {
                     <p className="mb-1 flex items-center gap-1.5 text-xs italic opacity-70"><VideoOff size={14} aria-hidden /> Vídeo no disponible</p>
                   ))}
                   {m.body && <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>}
-                  <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-accent-ink/70" : "text-muted"}`}>
+                  <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? "text-bg/70" : "text-muted"}`}>
                     {messageTime(m.created_at)}
                     {mine && m.read_at && <CheckCheck size={12} strokeWidth={2} aria-label="Leído" />}
                   </p>

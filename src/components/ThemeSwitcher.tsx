@@ -22,7 +22,7 @@ export default function ThemeSwitcher({ compact = false }: { compact?: boolean }
           role="radio" aria-checked={pref === o.value}
           aria-label={compact ? `Tema ${o.label.toLowerCase()}` : undefined}
           title={compact ? o.label : undefined}
-          className={`rounded-full font-display font-semibold uppercase tracking-[0.1em] transition-colors ${compact ? "flex h-8 w-8 items-center justify-center" : "px-3 py-1.5 text-[11px]"} ${pref === o.value ? "bg-accent text-accent-ink" : "text-muted"}`}>
+          className={`rounded-full font-display font-semibold uppercase tracking-[0.1em] transition-colors ${compact ? "flex h-8 w-8 items-center justify-center" : "px-3 py-1.5 text-[11px]"} ${pref === o.value ? "bg-ink text-bg" : "text-muted"}`}>
           {compact
             ? (() => { const Icon = COMPACT_ICON[o.value]; return <Icon size={16} strokeWidth={1.75} aria-hidden />; })()
             : o.label}

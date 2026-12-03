@@ -26,7 +26,7 @@ const nav: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/coach/mensajes", label: "Mensajes", Icon: MessageCircle },
 ];
 
-/** Contador de no leídos sobre la pestaña Mensajes (invertido si la pestaña está activa). */
+/** Contador de no leídos sobre la pestaña Mensajes (dorado; sobre la pestaña activa, en ink, invertido). */
 function Badge({ n, active, className = "" }: { n: number; active: boolean; className?: string }) {
   if (n <= 0) return null;
   return (
@@ -132,7 +132,7 @@ export default function CoachHeader() {
           return (
             <Link key={href} href={href} aria-current={active ? "page" : undefined}
               aria-label={badgeLabel(href, label)}
-              className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${active ? "bg-accent text-accent-ink" : "bg-surface text-muted"}`}>
+              className={`flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 font-display text-[11px] font-semibold uppercase tracking-[0.1em] ${active ? "bg-ink text-bg" : "bg-surface text-muted"}`}>
               <span className="relative">
                 <Icon size={20} strokeWidth={1.75} aria-hidden />
                 {href === "/coach/mensajes" && (

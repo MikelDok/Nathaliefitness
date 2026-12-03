@@ -115,16 +115,16 @@ export default function Agenda() {
                     aria-label={`${d.getDate()} de ${month.toLocaleDateString("es-ES", { month: "long" })}`}
                     aria-pressed={isSel}
                     className={`figure flex aspect-square flex-col items-center justify-center rounded-full text-sm
-                      ${isSel ? "bg-accent text-accent-ink"
+                      ${isSel ? "bg-ink text-bg"
                         : isToday ? "bg-raised text-accent" : "text-ink"}`}>
                     {d.getDate()}
                     <span className="mt-0.5 flex h-1.5 gap-0.5">
                       {session && (
                         <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${done ? "bg-ok" : "bg-accent"}
-                          ${isSel ? "ring-1 ring-accent-ink" : ""}`} />
+                          ${isSel ? "ring-1 ring-bg" : ""}`} />
                       )}
                       {dayAppts.length > 0 && (
-                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isSel ? "bg-accent-ink" : "bg-ink"}`} />
+                        <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${isSel ? "bg-bg" : "bg-ink"}`} />
                       )}
                     </span>
                   </button>

@@ -174,7 +174,7 @@ export default function Diario() {
       <section className="card space-y-3 p-4">
         <p className="eyebrow">Añadir alimento</p>
         <button onClick={() => setScanning(true)}
-          className="w-full rounded-full bg-accent py-3 font-semibold text-accent-ink">
+          className="w-full rounded-full bg-ink py-3 font-semibold text-bg">
           📷 Escanear código de barras
         </button>
         <div className="flex gap-2">
@@ -207,7 +207,7 @@ export default function Diario() {
               </span>
             </div>
             <button onClick={addProduct} disabled={busy}
-              className="mt-2 w-full rounded-full bg-accent py-2.5 text-sm font-semibold text-accent-ink disabled:opacity-60">
+              className="mt-2 w-full rounded-full bg-ink py-2.5 text-sm font-semibold text-bg disabled:opacity-60">
               Añadir al diario
             </button>
           </div>
