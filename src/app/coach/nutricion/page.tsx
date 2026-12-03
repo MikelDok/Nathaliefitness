@@ -267,7 +267,7 @@ export default function NutricionCoach() {
             </p>
             {templates.length > 0 && (
               <div className="mt-3 space-y-2">
-                <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="group" aria-label="Filtrar por objetivo">
+                <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por objetivo">
                   {[{ value: "", label: "Todas" }, ...GOALS].map((g) => (
                     <button key={g.value} onClick={() => setFGoal(g.value)} aria-pressed={fGoal === g.value}
                       className={chip(fGoal === g.value)}>{g.label}</button>

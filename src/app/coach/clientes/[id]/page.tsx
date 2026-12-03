@@ -9,6 +9,7 @@ import {
 import { Avatar, ICON } from "@/components/ui";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
+import ClientNutrition from "@/components/ClientNutrition";
 import { getSupabase } from "@/lib/supabase";
 import { addDays, localDay, parseLocalDay } from "@/lib/dates";
 import {
@@ -415,6 +416,9 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
           </div>
         )}
       </section>
+
+      {/* ---------- Nutrición: plan activo, en preparación y asignar ---------- */}
+      <ClientNutrition clientId={id} clientName={profile.full_name} />
 
       <div className="grid gap-10 lg:grid-cols-2">
         {/* ---------- Hábitos y agua ---------- */}
