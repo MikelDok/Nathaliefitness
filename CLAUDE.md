@@ -399,6 +399,10 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   datos antes del lanzamiento; confirmar que la región del proyecto Supabase
   es UE (`eu-west-1`, Irlanda), como dice `/privacidad`.
 - `npm audit` muestra avisos en dependencias, pendientes de revisar.
+- **Diario (`diario/`, oculto)**: `food_diary.kcal` sigue siendo `int` (0006) y
+  las macros escritas a mano se leen con `+valor`, así que un decimal o una
+  coma fallan como fallaban los planes antes de la 0018. Si se recupera el
+  diario: migración a `numeric(6,1)` y `parseNum` (`src/lib/numbers.ts`).
 
 ## Forma de trabajar
 - Cambios pequeños y en commits separados, con mensaje en español.
