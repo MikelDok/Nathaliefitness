@@ -495,7 +495,12 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   detalles, `accent2` neutro. Sin migración.
 - Biblioteca de recetas (`/coach/recetas`), "Añadir desde biblioteca" y
   "Guardar como receta" en el editor de planes y foto del plato en la
-  Nutrición de la clienta (requiere la 0020).
+  Nutrición de la clienta. 0020 **aplicada** en producción (diciembre
+  2026): comprobación correcta, bucket `recipe-photos` público y
+  diagnóstico de escrituras todo OK, también las pruebas negativas y el
+  borrado de una foto sin uso. "Series (guardado automático)" sale SIN
+  DATOS mientras la clienta de prueba no tenga un programa activo con
+  ejercicios.
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
