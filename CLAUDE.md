@@ -250,8 +250,10 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   (también por rango de kcal, `KCAL_RANGES`). `meal_plans.is_active`: como
   mucho **un plan activo por clienta** (índice único parcial) y **la
   clienta solo ve el activo** (Nutrición, Compra y el diario filtran
-  `is_active`; sin activo, estado vacío). Las policies de lectura no
-  cambian: es la app quien filtra. Reglas de activación:
+  `is_active`; sin activo, estado vacío). Desde la 0022 lo garantiza
+  también la RLS: "client reads own meal_plan" y "client reads own meals"
+  solo dejan leer su plan activo y sus comidas (los planes en preparación
+  y las plantillas no los lee). Reglas de activación:
   - una plantilla nunca está activa (check `meal_plans_active_needs_client`);
   - un plan nuevo, asignado o duplicado para una clienta se activa solo si
     ella no tiene ninguno activo (trigger `meal_plans_auto_activate`); si
@@ -443,7 +445,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 | 0020 | Biblioteca de recetas: `recipe_categories`, `recipes` (solo su coach), `is_coach()`, bucket público `recipe-photos` con policies de la coach en su carpeta y `recipe_photo_in_use()` (no se borra una foto en uso) |
 | 0021 | Plantillas y plan de comidas activo: `meal_plans.goal` e `is_active` (uno por clienta, plantillas nunca activas), backfill (el más reciente activo), trigger de activación automática y RPC `set_active_meal_plan` y `duplicate_meal_plan` |
 
-**La siguiente es `0022_…`.**
+| 0022 | La clienta solo lee su plan de comidas activo y sus comidas (policies "client reads own meal_plan" y "client reads own meals") |
+
+**La siguiente es `0023_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -536,6 +540,8 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   1 clienta con plan, 1 con plan activo después del backfill, 0 plantillas
   activas y 0 clientas con más de un activo; diagnóstico de escrituras
   todo OK (pruebas "Planes:" y negativas de la clienta).
+- RLS: la clienta solo lee su plan de comidas activo (0022, **pendiente
+  de aplicar** en producción).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los

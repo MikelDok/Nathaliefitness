@@ -375,6 +375,28 @@ begin
       's', jsonb_build_array(
         format($q$update meal_plans set is_active = true where title = %L$q$, M)));
 
+    -- lectura (0022): la clienta solo lee su plan ACTIVO y sus comidas
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta lee su plan activo y sus comidas',
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+        format($q$insert into meals (meal_plan_id, day, slot, name) select id, 1, 'Cena', %L from meal_plans where title = %L$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$do $d$ begin
+             if not exists (select 1 from meal_plans where title = %L and is_active) then raise exception 'No lee su plan activo'; end if;
+           end $d$ $q$, M),
+        format($q$select m.id from meals m join meal_plans p on p.id = m.meal_plan_id where p.title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO lee un plan en preparación ni sus comidas', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M || ' activo'),
+        -- ya tiene uno activo: este queda en preparación (trigger de la 0021)
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+        format($q$insert into meals (meal_plan_id, day, slot, name) select id, 1, 'Cena', %L from meal_plans where title = %L$q$, M || ' prep', M)),
+      's', jsonb_build_array(
+        format($q$select id from meal_plans where title = %L union all select id from meals where name = %L$q$, M, M || ' prep')));
+
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta NO activa planes (RPC)', 'neg', true,
       'prep', jsonb_build_array(
         format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
