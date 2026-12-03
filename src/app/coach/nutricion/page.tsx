@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ChevronRight, Salad } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { EmptyState, ICON, PageHeader } from "@/components/ui";
+import { parseNum } from "@/lib/numbers";
+import { fmtNum } from "@/lib/progress";
 
 type Plan = { id: string; title: string; client_id: string | null; kcal_target: number | null; created_at: string };
 type Client = { id: string; full_name: string };
@@ -41,14 +43,16 @@ export default function NutricionCoach() {
     setMsg(null);
     if (!title.trim()) { setMsg("Ponle un título al plan."); return; }
     if (!clientId) { setMsg("Elige una clienta."); return; }
+    const [k, p, f, c] = [kcal, prot, fat, carbs].map(parseNum);
+    if ([k, p, f, c].some((n) => Number.isNaN(n))) { setMsg("Revisa los objetivos: solo cifras, p. ej. 1900 o 19,5."); return; }
     const sb = getSupabase();
     if (!sb) return;
     const { data: u } = await sb.auth.getUser();
     if (!u.user) { setMsg("Inicia sesión como entrenadora para crear."); return; }
     const { data, error } = await sb.from("meal_plans").insert({
       coach_id: u.user!.id, client_id: clientId, title: title.trim(),
-      kcal_target: +kcal || null, protein_g: +prot || null,
-      fat_g: +fat || null, carbs_g: +carbs || null,
+      kcal_target: k || null, protein_g: p || null,
+      fat_g: f || null, carbs_g: c || null,
     }).select("id").single();
     if (error || !data) { setMsg("No se pudo crear el plan."); return; }
     window.location.href = `/coach/nutricion/${data.id}`;
@@ -73,7 +77,7 @@ export default function NutricionCoach() {
           {[["kcal/día", kcal, setKcal], ["Prot (g)", prot, setProt], ["Grasa (g)", fat, setFat], ["Carbs (g)", carbs, setCarbs]].map(([ph, v, set]) => (
             <input key={ph as string} value={v as string}
               onChange={(e) => (set as (s: string) => void)(e.target.value)}
-              type="number" inputMode="numeric" placeholder={ph as string} aria-label={ph as string}
+              type="text" inputMode="decimal" placeholder={ph as string} aria-label={ph as string}
               className="field figure min-w-0 bg-raised px-2 text-center text-base placeholder:font-sans placeholder:text-xs placeholder:font-normal" />
           ))}
         </div>
@@ -99,7 +103,7 @@ export default function NutricionCoach() {
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium">{p.title}</p>
                     <p className="mt-0.5 text-xs text-muted">
-                      {clientName(p.client_id)}{p.kcal_target ? ` · ${p.kcal_target} kcal` : ""}
+                      {clientName(p.client_id)}{p.kcal_target ? ` · ${fmtNum(Number(p.kcal_target))} kcal` : ""}
                     </p>
                   </div>
                   <ChevronRight {...ICON} className="shrink-0 text-muted" />

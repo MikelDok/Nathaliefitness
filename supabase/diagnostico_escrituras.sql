@@ -229,6 +229,15 @@ begin
          select id, 1, 1, 'desayuno', %L, 300, 20, 10, 30, '["avena 50 g"]' from meal_plans where title = %L$q$, M, M),
       format($q$update meal_plans set weeks = 2, starts_on = current_date where title = %L$q$, M)));
 
+    -- macros con decimales (0018): antes eran int y 6,95 fallaba
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes de comida: macros con decimales (crear y editar comida)', 's', jsonb_build_array(
+      format($q$insert into meal_plans (coach_id, client_id, title, kcal_target, protein_g) values (%L, %L, %L, 1850.5, 112.5)$q$, co, cl, M),
+      format($q$insert into meals (meal_plan_id, week, day, slot, name, kcal, protein_g, fat_g, carbs_g, ingredients)
+         select id, 1, 1, 'Desayuno', %L, 312.4, 19.1, 6.9, 30.5, '["- 20 g pan wasa"]' from meal_plans where title = %L$q$, M, M),
+      format($q$update meals set slot = 'Almuerzo', kcal = 298.7, protein_g = 21.3, fat_g = 7.5, carbs_g = 28.2,
+           ingredients = '["- 150 g pollo"]', instructions = %L
+         where name = %L and meal_plan_id = (select id from meal_plans where title = %L)$q$, M, M, M)));
+
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'FAQs: crear', 's', jsonb_build_array(
       format($q$insert into faqs (coach_id, question, answer, position) values (%L, %L, %L, 99)$q$, co, M, M)));
   end if;

@@ -8,6 +8,11 @@ import DeleteButton from "@/components/DeleteButton";
 import { Copy, Plus, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
 import { MEAL_SLOTS as slots, MAX_MEAL_WEEKS, sortBySlot, currentWeek } from "@/lib/meals";
+import { parseNum, round1 } from "@/lib/numbers";
+import { fmtNum } from "@/lib/progress";
+
+/** Cifra de la base (numeric llega como número; null/0 → "0") con coma decimal. */
+const num = (n: number | null) => fmtNum(Number(n) || 0);
 
 type Plan = {
   id: string; title: string; kcal_target: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
@@ -58,20 +63,22 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const dayMeals = sortBySlot(weekMeals.filter((m) => m.day === day));
   const weeks = plan?.weeks || 1;
   const tot = (k: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
-    dayMeals.reduce((s, m) => s + (Number(m[k]) || 0), 0);
+    round1(dayMeals.reduce((s, m) => s + (Number(m[k]) || 0), 0));
 
   async function add() {
     setMsg(null);
     if (!name.trim()) { setMsg("Ponle nombre a la comida."); return; }
+    const [k, p, f, c] = [kcal, prot, fat, carbs].map(parseNum);
+    if ([k, p, f, c].some((n) => Number.isNaN(n))) { setMsg("Revisa las macros: solo cifras, p. ej. 19,5."); return; }
     const sb = getSupabase();
     if (!sb) return;
     const { error } = await sb.from("meals").insert({
       meal_plan_id: id, week, day, slot, name: name.trim(),
-      kcal: +kcal || 0, protein_g: +prot || 0, fat_g: +fat || 0, carbs_g: +carbs || 0,
+      kcal: k ?? 0, protein_g: p ?? 0, fat_g: f ?? 0, carbs_g: c ?? 0,
       ingredients: ingredients.trim() ? ingredients.split("\n").map((s) => s.trim()).filter(Boolean) : null,
       instructions: instructions.trim() || null,
     });
-    if (error) { setMsg("No se pudo añadir la comida."); return; }
+    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo añadir la comida."); return; }
     setName(""); setKcal(""); setProt(""); setFat(""); setCarbs("");
     setIngredients(""); setInstructions("");
     load();
@@ -148,7 +155,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
           </Link>
         }>
         {plan.kcal_target
-          ? `Objetivo: ${plan.kcal_target} kcal · P ${plan.protein_g ?? "—"} · G ${plan.fat_g ?? "—"} · C ${plan.carbs_g ?? "—"}`
+          ? `Objetivo: ${num(plan.kcal_target)} kcal · P ${plan.protein_g != null ? num(plan.protein_g) : "—"} · G ${plan.fat_g != null ? num(plan.fat_g) : "—"} · C ${plan.carbs_g != null ? num(plan.carbs_g) : "—"}`
           : null}
       </PageHeader>
 
@@ -178,7 +185,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
               <p className="eyebrow">{weeks > 1 ? `Semana ${week} · ` : ""}Día {day} · {dayMeals.length} comidas</p>
               <p className="text-xs text-muted">
-                <span className="figure text-sm text-ink">{tot("kcal")}</span> kcal · P {tot("protein_g")} · G {tot("fat_g")} · C {tot("carbs_g")}
+                <span className="figure text-sm text-ink">{fmtNum(tot("kcal"))}</span> kcal · P {fmtNum(tot("protein_g"))} · G {fmtNum(tot("fat_g"))} · C {fmtNum(tot("carbs_g"))}
               </p>
             </div>
             {dayMeals.length === 0 ? (
@@ -190,7 +197,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                     <div className="min-w-0">
                       <p className="eyebrow">{m.slot}</p>
                       <p className="mt-1 truncate text-sm font-medium">{m.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">{m.kcal} kcal · P {m.protein_g} · G {m.fat_g} · C {m.carbs_g}</p>
+                      <p className="mt-0.5 text-xs text-muted">{num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}</p>
                     </div>
                     <DeleteButton armed={del.pending === m.id} onClick={() => remove(m.id)} label={`Quitar ${m.name}`} />
                   </li>
@@ -227,7 +234,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
               {[["kcal", kcal, setKcal], ["Prot", prot, setProt], ["Grasa", fat, setFat], ["Carbs", carbs, setCarbs]].map(([ph, v, set]) => (
                 <input key={ph as string} value={v as string}
                   onChange={(e) => (set as (s: string) => void)(e.target.value)}
-                  type="number" inputMode="numeric" placeholder={ph as string} aria-label={`${ph} de la comida`}
+                  type="text" inputMode="decimal" placeholder={ph as string} aria-label={`${ph} de la comida`}
                   className="field figure min-w-0 bg-raised px-2 text-center text-base placeholder:font-sans placeholder:text-xs placeholder:font-normal" />
               ))}
             </div>
