@@ -36,8 +36,8 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
   const [day, setDay] = useState(1);
   const [exId, setExId] = useState("");
   const [fields, setFields] = useState<PlanFields>({ draft: DEFAULT_DRAFT, type: "normal", rest: "90" });
-  // fila que se está editando y sus valores
-  const [editing, setEditing] = useState<{ id: string; fields: PlanFields } | null>(null);
+  // fila que se está editando y sus valores (el ejercicio también se puede cambiar)
+  const [editing, setEditing] = useState<{ id: string; exerciseId: string; fields: PlanFields } | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const del = useConfirm(); // borrado con doble toque
@@ -108,15 +108,23 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     setMsg(null);
     setEditing((cur) => (cur?.id === row.id
       ? null
-      : { id: row.id, fields: fieldsFrom(row.set_scheme, row.set_type, row.rest_seconds) }));
+      : {
+        id: row.id, exerciseId: row.exercise_id,
+        fields: fieldsFrom(row.set_scheme, row.set_type, row.rest_seconds),
+      }));
   }
 
-  /** Guarda series, repeticiones, tipo y descanso de la fila en edición. */
+  /**
+   * Guarda ejercicio, series, repeticiones, tipo y descanso de la fila en
+   * edición. Es la misma fila (mismo id, posición y nota), así que sus
+   * exercise_logs antiguos siguen colgando de ella.
+   */
   async function saveEdit() {
     if (!editing) return;
     const sb = getSupabase();
     if (!sb) return;
     const patch = {
+      exercise_id: editing.exerciseId,
       set_scheme: schemeOf(editing.fields),
       set_type: editing.fields.type,
       rest_seconds: parseRest(editing.fields.rest),
@@ -282,8 +290,19 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
                     </div>
                     {editing?.id === r.id && (
                       <div className="card mt-3 space-y-3">
+                        <div className="space-y-1">
+                          <label className="flex items-center gap-2 text-xs text-muted">
+                            <span className="w-24 shrink-0">Ejercicio</span>
+                            <select value={editing.exerciseId}
+                              onChange={(e) => setEditing({ ...editing, exerciseId: e.target.value })}
+                              className="field min-w-0 flex-1 bg-raised px-3 py-2">
+                              {exercises.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.muscle_group}</option>)}
+                            </select>
+                          </label>
+                          <p className="pl-26 text-[11px] text-muted">El historial de series de esta fila se conserva.</p>
+                        </div>
                         <SchemeEditor idPrefix={`edit-${r.id}`} value={editing.fields}
-                          onChange={(f) => setEditing({ id: r.id, fields: f })} />
+                          onChange={(f) => setEditing({ ...editing, fields: f })} />
                         {msg && <p className="text-xs text-accent">{msg}</p>}
                         <div className="flex gap-2">
                           <button onClick={saveEdit} disabled={saving} className="btn-primary flex-1">
