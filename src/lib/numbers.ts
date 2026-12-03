@@ -1,18 +1,30 @@
 // Lectura de cifras escritas a mano en formularios (macros de nutrición…).
+// Fuente única: cualquier campo numérico nuevo que se escriba a mano debe usarla.
+
+/** Punto de miles: grupos de exactamente 3 cifras ("1.900", "12.500", "1.900,5"). */
+const THOUSANDS = /^[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
+/** Número simple con coma o punto decimal ("19,12", "6.95", "5.", ",5"). */
+const PLAIN = /^(\d+([.,]\d*)?|[.,]\d+)$/;
 
 /**
- * "19,12" → 19.1 · "6.95" → 7 · "1.900" → 1.9 (el punto es decimal, no de
- * miles) · "" → null.
- * Acepta coma o punto como separador decimal y espacios alrededor.
- * Devuelve `NaN` si hay texto que no es un número no negativo (p. ej. "12a",
- * "-3"), para que el formulario pueda avisar en vez de guardar un 0.
- * Redondea a 1 decimal (las columnas son numeric(6,1)).
+ * Lee una cifra escrita a mano y la redondea a 1 decimal (las columnas son
+ * numeric(6,1)). Vacío → null. Si hay texto que no es un número no negativo
+ * ("12a", "-3", "1,2,3") devuelve `NaN`, para que el formulario avise en vez
+ * de guardar un 0.
+ *
+ * - Un punto seguido de exactamente 3 cifras es de miles:
+ *   "1.900" → 1900 · "12.500" → 12500 · "1.900,5" → 1900.5.
+ * - En otro caso, coma o punto son decimales:
+ *   "6.95" → 7 · "6,95" → 7 · "19,12" → 19.1 · "0.500" → 0.5.
  */
 export function parseNum(raw: string): number | null {
-  const s = raw.trim().replace(",", ".");
+  const s = raw.trim();
   if (!s) return null;
-  if (!/^\d*\.?\d+$|^\d+\.$/.test(s)) return NaN;
-  return Math.round(Number(s) * 10) / 10;
+  let n: number;
+  if (THOUSANDS.test(s)) n = Number(s.replace(/\./g, "").replace(",", "."));
+  else if (PLAIN.test(s)) n = Number(s.replace(",", "."));
+  else return NaN;
+  return Math.round(n * 10) / 10;
 }
 
 /** Suma redondeada a 1 decimal (evita 0,30000000000000004 en los totales). */
