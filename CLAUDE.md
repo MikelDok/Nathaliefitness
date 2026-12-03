@@ -19,7 +19,7 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   tiene cambios respecto a lo conocido; consulta `node_modules/next/dist/docs/`.
 - **React 19.2.8**, **TypeScript 5**, **Tailwind CSS 4** (tokens en
   `src/app/globals.css`: `bg`, `surface`, `raised`, `line`, `ink`, `muted`,
-  `accent` rosa intenso, `accent-ink`, `accent2` lila, `accent2-ink`, `ok`,
+  `accent` dorado, `accent-ink`, `accent2` neutro cálido, `accent2-ink`, `ok`,
   `danger`). **Usa siempre tokens**,
   nunca colores sueltos (`red-300`, hex…): el tema claro solo redefine esos tokens.
 - **Sistema visual** (rediseño 1/3, "deportivo y minimalista"):
@@ -29,25 +29,37 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     0.12–0.18em en etiquetas y -0.01em en títulos) y **Manrope** 400/500/700 →
     `font-sans` (resto del texto). Variables `--font-barlow` / `--font-manrope`
     mapeadas en `@theme inline`.
-  - **Paleta de la web de NEA** (berenjena `#2B1230`, rosa claro `#FBE7E1`,
-    rose gold `#E5A38F`, rosa intenso `#E8436E`, lila `#CDBCFF`), ajustada a AA.
-    Tokens oscuros: bg `#170a1a`, surface `#2b1630`, raised `#38213d`, line
-    `#4b3051`, ink `#fbf1f3`, muted `#bca6b9`, accent `#f46a8e`, accent-ink
-    `#2b1230`, accent2 `#cdbcff`, accent2-ink `#2b1230`, ok `#7fc29b`, danger
-    `#ffa066`. Claros: bg `#f8e9e4`, surface `#ffffff`, raised `#f2dad3`, line
-    `#e9cbc2`, ink `#2b1230`, muted `#6b4f65`, accent `#a8193f`, accent-ink
-    `#fff`, accent2 `#5335b8`, accent2-ink `#fff`, ok `#1f603b`, danger
-    `#9c3e00`. surface/bg ≥ 1,15:1 (tarjetas sin borde) y raised un escalón
-    más. AA comprobado en ambos: todo el texto (ink, muted, accent, accent2,
-    ok, danger) ≥ 4,5:1 sobre bg, surface, raised y sobre su tinte al 15 %
-    (encima de bg y de surface). danger es naranja para no confundirse con el
-    acento rosa. Si cambia bg, actualizar `THEME_COLOR` (`src/lib/theme.ts`)
-    y el manifest.
-  - **`accent2` (lila) solo** en: barra e icono del agua (`WaterCard`), checks
-    de hábitos de Inicio y pestañas de semana/día de Nutrición
-    (`chip(activo, true)` → `.chip-alt`). Todo lo demás, `accent`.
+  - **Paleta "A · Minimal"** (negro, blanco y toques dorados; la eligió
+    Nathalie en diciembre 2026, sustituye a la de la web de NEA). Tokens
+    oscuros: bg `#0b0b0c`, surface `#1c1c1e`, raised `#28282b`, line
+    `#313135`, ink `#f4f1ec`, muted `#a39d94`, accent `#d8b77e`, accent-ink
+    `#0b0b0c`, accent2 `#d9d3c7`, accent2-ink `#0b0b0c`, ok `#7fc29b`, danger
+    `#e8956b`. Claros: bg `#efede8`, surface `#ffffff`, raised `#e4e1da`, line
+    `#d9d5cc`, ink `#141414`, muted `#57524a`, accent `#745824`, accent-ink
+    `#fff`, accent2 `#3f3a33`, accent2-ink `#fff`, ok `#1f603b`, danger
+    `#984410` (accent y danger claros, un punto más hondos que la propuesta
+    `#765a26`/`#9a4511` para pasar AA sobre su tinte). surface/bg ≥ 1,15:1
+    (tarjetas sin borde) y raised un escalón más. AA comprobado en ambos:
+    todo el texto (ink, muted, accent, accent2, ok, danger) ≥ 4,5:1 sobre
+    bg, surface, raised y sobre su tinte al 15 % (encima de bg y de
+    surface). danger es naranja para no confundirse con el dorado. Si cambia
+    bg, actualizar `THEME_COLOR` (`src/lib/theme.ts`) y el manifest.
+  - **Botones y selección en ink, el dorado solo en detalles**: `.btn-primary`,
+    `.chip-active` y todo lo relleno que se elige o se pulsa (día de la
+    agenda, pestaña activa del panel en móvil, selector de tema, ejercicio de
+    cargas, +250 ml del agua, burbujas propias del chat) van con fondo `ink` y
+    texto `bg`. `accent` (dorado) solo en: "FITNESS" del logotipo de texto,
+    anillo de Inicio, cifras destacadas, gráficas, resaltado del mapa
+    corporal, pestaña activa de la barra inferior, checks de hábitos
+    completados (`CheckDot`), contadores y badges de no leídos (sobre una
+    pestaña activa en ink, invertidos: `accent-ink` con número dorado),
+    enlaces, iconos activos, foco y tirador de los deslizadores.
+  - **`accent2` (neutro cálido) solo** en: barra e icono del agua (`WaterCard`),
+    checks de hábitos de Inicio y pestañas de semana/día de Nutrición
+    (`chip(activo, true)` → `.chip-alt`, algo más gris que `.chip-active`).
   - Logo (`logo.png`, fondo casi negro): placa `.logo-mark` redondeada en los
-    dos temas.
+    dos temas, con un filo de 1 px en `line` para que se separe del fondo
+    negro del tema oscuro.
   - Clases base (en `@layer components`, así las utilidades las ajustan):
     `.card` (surface, sin borde, radio 14, padding 16), `.eyebrow`, `.figure`
     (display 700, tabular-nums), `.btn-primary` (píldora accent, display en
@@ -430,9 +442,11 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   (requiere la 0015 aplicada).
 - Fecha "de hoy" en hora local en toda la app (`src/lib/dates.ts`).
 - Bienvenida de 3 pantallas y aviso para instalar la app (requiere la 0016).
-- Paleta de la web de NEA (berenjena, rosa intenso y lila) en la app.
-- Franja berenjena tras la barra de estado en el tema claro de la app
-  instalada (`.status-bar-strip`: iOS pinta la hora en blanco).
+- Paleta de la web de NEA (berenjena, rosa intenso y lila) en la app;
+  sustituida después por la paleta A.
+- Franja negra (`#0b0b0c`, antes berenjena) tras la barra de estado en el
+  tema claro de la app instalada (`.status-bar-strip`: iOS pinta la hora en
+  blanco).
 - Series y rangos de repeticiones en el constructor, editables tras añadir
   (`src/lib/scheme.ts`, `SchemeEditor`).
 - Nutrición: macros con decimales (requiere la 0018), editar comidas,
@@ -446,6 +460,9 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   2026). Al aplicarla había 3 registros con `arm_cm`, `thigh_cm` y
   `calf_cm` (ninguno con `shoulders_cm`): se quedan como legado
   "(antiguo)", sin convertir.
+- Paleta "A · Minimal" (negro, blanco y toques dorados), **elegida por
+  Nathalie** (diciembre 2026): botones y selección en ink, dorado solo en
+  detalles, `accent2` neutro. Sin migración.
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
