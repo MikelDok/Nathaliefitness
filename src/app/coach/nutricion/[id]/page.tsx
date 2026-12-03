@@ -1,18 +1,20 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { Copy, Plus, ShoppingCart, UtensilsCrossed } from "lucide-react";
-import { EmptyState, PageHeader, chip } from "@/components/ui";
+import { Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { MEAL_SLOTS as slots, MAX_MEAL_WEEKS, sortBySlot, currentWeek } from "@/lib/meals";
 import { parseNum, round1 } from "@/lib/numbers";
 import { fmtNum } from "@/lib/progress";
 
 /** Cifra de la base (numeric llega como número; null/0 → "0") con coma decimal. */
 const num = (n: number | null) => fmtNum(Number(n) || 0);
+/** Cifra de la base → texto del campo, con coma ("19,5"); null → vacío. */
+const field = (n: number | null) => (n == null ? "" : String(Number(n)).replace(".", ","));
 
 type Plan = {
   id: string; title: string; kcal_target: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
@@ -41,6 +43,11 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const [ingredients, setIngredients] = useState("");
   const [instructions, setInstructions] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  // comida en edición: el formulario lateral pasa de "Añadir" a "Guardar cambios"
+  const [editing, setEditing] = useState<Meal | null>(null);
+  const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const del = useConfirm(); // borrado con doble toque
   const [loading, setLoading] = useState(true);
 
@@ -65,22 +72,68 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const tot = (k: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
     round1(dayMeals.reduce((s, m) => s + (Number(m[k]) || 0), 0));
 
-  async function add() {
-    setMsg(null);
-    if (!name.trim()) { setMsg("Ponle nombre a la comida."); return; }
+  /** Lee el formulario; null (y mensaje) si falta el nombre o una cifra no vale. */
+  function readForm() {
+    if (!name.trim()) { setMsg("Ponle nombre a la comida."); return null; }
     const [k, p, f, c] = [kcal, prot, fat, carbs].map(parseNum);
-    if ([k, p, f, c].some((n) => Number.isNaN(n))) { setMsg("Revisa las macros: solo cifras, p. ej. 19,5."); return; }
-    const sb = getSupabase();
-    if (!sb) return;
-    const { error } = await sb.from("meals").insert({
-      meal_plan_id: id, week, day, slot, name: name.trim(),
+    if ([k, p, f, c].some((n) => Number.isNaN(n))) { setMsg("Revisa las macros: solo cifras, p. ej. 19,5."); return null; }
+    return {
+      slot, name: name.trim(),
       kcal: k ?? 0, protein_g: p ?? 0, fat_g: f ?? 0, carbs_g: c ?? 0,
       ingredients: ingredients.trim() ? ingredients.split("\n").map((s) => s.trim()).filter(Boolean) : null,
       instructions: instructions.trim() || null,
-    });
-    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo añadir la comida."); return; }
+    };
+  }
+
+  function clearForm() {
     setName(""); setKcal(""); setProt(""); setFat(""); setCarbs("");
     setIngredients(""); setInstructions("");
+  }
+
+  async function add() {
+    setMsg(null);
+    const fields = readForm();
+    if (!fields) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    const { error } = await sb.from("meals").insert({ meal_plan_id: id, week, day, ...fields });
+    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo añadir la comida."); return; }
+    clearForm();
+    load();
+  }
+
+  /** Carga una comida en el formulario lateral para editarla. */
+  function startEdit(m: Meal) {
+    setMsg(null);
+    setEditing(m);
+    setSlot(m.slot); setName(m.name);
+    setKcal(field(m.kcal)); setProt(field(m.protein_g)); setFat(field(m.fat_g)); setCarbs(field(m.carbs_g));
+    setIngredients((m.ingredients || []).join("\n"));
+    setInstructions(m.instructions || "");
+    // en el móvil el formulario está debajo de la lista
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    nameRef.current?.focus({ preventScroll: true });
+  }
+
+  function cancelEdit() {
+    setEditing(null); setMsg(null);
+    setSlot(slots[0]);
+    clearForm();
+  }
+
+  /** Guarda la comida en edición. No toca semana, día ni plan: se queda donde estaba. */
+  async function saveEdit() {
+    if (!editing) return;
+    setMsg(null);
+    const fields = readForm();
+    if (!fields) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    setSaving(true);
+    const { error } = await sb.from("meals").update(fields).eq("id", editing.id);
+    setSaving(false);
+    if (error) { console.error("[Nutrición]", error); setMsg("No se pudieron guardar los cambios."); return; }
+    cancelEdit();
     load();
   }
 
@@ -88,6 +141,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     if (!del.confirm(mealId)) return;
     const sb = getSupabase();
     if (!sb) return;
+    if (editing?.id === mealId) cancelEdit();
     await sb.from("meals").delete().eq("id", mealId);
     load();
   }
@@ -199,7 +253,13 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                       <p className="mt-1 truncate text-sm font-medium">{m.name}</p>
                       <p className="mt-0.5 text-xs text-muted">{num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}</p>
                     </div>
-                    <DeleteButton armed={del.pending === m.id} onClick={() => remove(m.id)} label={`Quitar ${m.name}`} />
+                    <div className="flex shrink-0 items-center">
+                      <button onClick={() => startEdit(m)} aria-label={`Editar ${m.name}`} aria-pressed={editing?.id === m.id}
+                        className={`flex h-9 w-9 items-center justify-center rounded-full ${editing?.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
+                        <Pencil {...ICON} />
+                      </button>
+                      <DeleteButton armed={del.pending === m.id} onClick={() => remove(m.id)} label={`Quitar ${m.name}`} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -219,14 +279,18 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
 
         {/* ---------- Lateral: añadir y planificar ---------- */}
         <div className="space-y-5">
-          <section className="card space-y-3">
-            <p className="eyebrow">Añadir comida {weeks > 1 ? `a la semana ${week}, día ${day}` : `al día ${day}`}</p>
+          <section ref={formRef} className="card scroll-mt-4 space-y-3">
+            <p className="eyebrow">
+              {editing
+                ? `Editar comida · ${weeks > 1 ? `semana ${editing.week || 1}, ` : ""}día ${editing.day}`
+                : `Añadir comida ${weeks > 1 ? `a la semana ${week}, día ${day}` : `al día ${day}`}`}
+            </p>
             <div className="flex gap-2">
               <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Momento"
                 className="field w-auto bg-raised">
                 {slots.map((s) => <option key={s}>{s}</option>)}
               </select>
-              <input value={name} onChange={(e) => setName(e.target.value)}
+              <input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)}
                 placeholder="Nombre del plato" aria-label="Nombre del plato"
                 className="field min-w-0 flex-1 bg-raised" />
             </div>
@@ -245,9 +309,20 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
               placeholder="Instrucciones (opcional)" rows={2}
               aria-label="Instrucciones" className="field bg-raised" />
             {msg && <p className="text-xs text-accent">{msg}</p>}
-            <button onClick={add} className="btn-primary w-full">
-              <Plus size={18} strokeWidth={2.25} aria-hidden /> Añadir comida
-            </button>
+            {editing ? (
+              <div className="flex gap-2">
+                <button onClick={saveEdit} disabled={saving} className="btn-primary flex-1">
+                  {saving ? "Guardando…" : "Guardar cambios"}
+                </button>
+                <button onClick={cancelEdit} className="chip bg-raised px-5 text-ink">
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button onClick={add} className="btn-primary w-full">
+                <Plus size={18} strokeWidth={2.25} aria-hidden /> Añadir comida
+              </button>
+            )}
           </section>
 
           <section className="card space-y-3">
