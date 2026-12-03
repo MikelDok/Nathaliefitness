@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Salad, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
+import { DishThumb } from "@/components/RecipePhoto";
 
 // Decisión de Nathalie: la clienta no ve kcal ni macros (para todas, sin
 // opción por clienta). Siguen en la base y en el panel de la coach.
@@ -21,15 +22,70 @@ import { sortBySlot, currentWeek } from "@/lib/meals";
 type Plan = { id: string; title: string; weeks: number; starts_on: string | null };
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string;
-  ingredients: string[] | null; instructions: string | null;
+  ingredients: string[] | null; instructions: string | null; photo_url: string | null;
 };
+
+/**
+ * Comidas de un día. Con foto: miniatura en la fila y foto grande al
+ * desplegar (carga diferida: solo se descarga al abrirla).
+ */
+function MealList({ meals }: { meals: Meal[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <ul className="divide-y divide-line">
+      {meals.map((m) => {
+        const more = !!(m.ingredients?.length || m.instructions || m.photo_url);
+        const isOpen = open === m.id && more;
+        return (
+          <li key={m.id} className="py-3.5">
+            <button onClick={() => setOpen(open === m.id ? null : m.id)} aria-expanded={more ? isOpen : undefined}
+              className="flex w-full items-center gap-3 text-left">
+              {m.photo_url && <DishThumb url={m.photo_url} alt="" size={52} />}
+              <span className="min-w-0 flex-1">
+                <span className="eyebrow block">{m.slot}</span>
+                <span className="mt-1 block font-medium leading-snug">{m.name}</span>
+              </span>
+              {more && (
+                <ChevronDown size={20} strokeWidth={1.75} aria-hidden
+                  className={`shrink-0 text-muted transition-transform ${isOpen ? "rotate-180" : ""}`} />
+              )}
+            </button>
+            {isOpen && (
+              <div className="mt-3 space-y-3 rounded-xl bg-surface p-4">
+                {m.photo_url && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={m.photo_url} alt={m.name} width={1000} height={750} loading="lazy" decoding="async"
+                    className="aspect-[4/3] w-full rounded-lg bg-raised object-cover" />
+                )}
+                {m.ingredients?.length ? (
+                  <div>
+                    <p className="eyebrow">Ingredientes</p>
+                    <ul className="mt-1 list-inside list-disc text-xs text-muted">
+                      {/* el guion de OneNote ("- 120 g pan") sobra junto a la viñeta */}
+                      {m.ingredients.map((i, idx) => <li key={idx}>{i.replace(/^\s*[-–•·*]\s*/, "")}</li>)}
+                    </ul>
+                  </div>
+                ) : null}
+                {m.instructions && (
+                  <div>
+                    <p className="eyebrow">Instrucciones</p>
+                    <p className="mt-1 text-xs text-muted">{m.instructions}</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 export default function Nutricion() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [week, setWeek] = useState(1);
   const [day, setDay] = useState(1);
-  const [open, setOpen] = useState<string | null>(null);
   const [loading, setLoading] = useState(requireAuth);
 
   useEffect(() => {
@@ -51,7 +107,7 @@ export default function Nutricion() {
       // con fecha de inicio, la semana que toca hoy; si no, la 1
       const w = currentWeek(p.starts_on, p.weeks || 1);
       setWeek(w);
-      const { data: ms } = await sb.from("meals").select("id,week,day,slot,name,ingredients,instructions").eq("meal_plan_id", p.id).order("day");
+      const { data: ms } = await sb.from("meals").select("id,week,day,slot,name,ingredients,instructions,photo_url").eq("meal_plan_id", p.id).order("day");
       const list = (ms as Meal[]) || [];
       setMeals(list);
       const first = list.filter((m) => (m.week || 1) === w).map((m) => m.day).sort((a, b) => a - b)[0];
@@ -66,14 +122,10 @@ export default function Nutricion() {
     return (
       <main className="space-y-7">
         <PageHeader eyebrow="Nutrición" title="Plan de comidas" right={compraLink} />
-        <ul className="divide-y divide-line">
-          {d.meals.map((m) => (
-            <li key={m.slot} className="py-3.5">
-              <p className="eyebrow">{m.slot}</p>
-              <p className="mt-1 font-medium leading-snug">{m.name}</p>
-            </li>
-          ))}
-        </ul>
+        <MealList meals={d.meals.map((m) => ({
+          id: m.slot, week: 1, day: 1, slot: m.slot, name: m.name,
+          ingredients: m.ingredients, instructions: m.instructions, photo_url: m.photo_url,
+        }))} />
       </main>
     );
   }
@@ -128,44 +180,7 @@ export default function Nutricion() {
           {dayMeals.length === 0 ? (
             <EmptyState icon={UtensilsCrossed}>Este día aún no tiene comidas.</EmptyState>
           ) : (
-            <ul className="divide-y divide-line">
-              {dayMeals.map((m) => {
-                const more = !!(m.ingredients?.length || m.instructions);
-                return (
-                <li key={m.id} className="py-3.5">
-                  <button onClick={() => setOpen(open === m.id ? null : m.id)} aria-expanded={more ? open === m.id : undefined}
-                    className="flex w-full items-start gap-3 text-left">
-                    <span className="min-w-0 flex-1">
-                      <span className="eyebrow block">{m.slot}</span>
-                      <span className="mt-1 block font-medium leading-snug">{m.name}</span>
-                    </span>
-                    {more && (
-                      <ChevronDown size={20} strokeWidth={1.75} aria-hidden
-                        className={`shrink-0 self-center text-muted transition-transform ${open === m.id ? "rotate-180" : ""}`} />
-                    )}
-                  </button>
-                  {open === m.id && more && (
-                    <div className="mt-3 space-y-3 rounded-xl bg-surface p-4">
-                      {m.ingredients?.length ? (
-                        <div>
-                          <p className="eyebrow">Ingredientes</p>
-                          <ul className="mt-1 list-inside list-disc text-xs text-muted">
-                            {m.ingredients.map((i, idx) => <li key={idx}>{i}</li>)}
-                          </ul>
-                        </div>
-                      ) : null}
-                      {m.instructions && (
-                        <div>
-                          <p className="eyebrow">Instrucciones</p>
-                          <p className="mt-1 text-xs text-muted">{m.instructions}</p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </li>
-                );
-              })}
-            </ul>
+            <MealList key={`${week}-${day}`} meals={dayMeals} />
           )}
         </>
       )}
