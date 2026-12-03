@@ -66,7 +66,7 @@ export default function NutricionCoach() {
       <section className="card space-y-3 self-start">
         <p className="eyebrow">Crear plan</p>
         <input value={title} onChange={(e) => setTitle(e.target.value)}
-          placeholder="Título (p. ej. Definición · 1.900 kcal)" aria-label="Título del plan"
+          placeholder="Título (p. ej. Definición · Bloque 1)" aria-label="Título del plan"
           className="field bg-raised" />
         <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Clienta"
           className="field bg-raised">
