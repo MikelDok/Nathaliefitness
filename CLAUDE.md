@@ -81,8 +81,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     impresa de la compra siguen en papel blanco con hex (solo heredan la
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
-    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 7
-    pestañas; Mensajes lleva el contador de no leídos.
+    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 8
+    pestañas (la última, Recetas); Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -158,7 +158,8 @@ src/app/
   coach/                 Entrenadora, con CoachGate
     page.tsx             Panel (lista de clientas)
     clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /informe imprimible)
-    programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  sugerencias/  faqs/
+    programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
+    sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
                          BarcodeScanner, PasswordForm, ChangePassword, …
 src/lib/                 supabase, config, auth, chat, agenda, ics,
@@ -315,6 +316,32 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   las muestra y edita. El título del plan lo ve la clienta, así que no debe
   llevar kcal. Las comidas se editan con el lápiz de cada fila (mismo
   formulario lateral; conserva plan, semana y día).
+- **Biblioteca de recetas** (0020, `/coach/recetas`, 8ª pestaña del panel):
+  `recipe_categories` (secciones propias de Nathalie, nombre libre y
+  `position`; flechas para ordenar) y `recipes` (nombre, `kcal`/`protein_g`/
+  `fat_g`/`carbs_g` `numeric(6,1)`, `ingredients` jsonb con una línea por
+  ingrediente como `meals`, `instructions`, `photo_url`, `updated_at` por
+  trigger). Borrar una categoría deja sus recetas en "Sin categoría"
+  (`on delete set null`). RLS: solo su coach (`coach_id = auth.uid()` y
+  `is_coach()`); **la clienta no lee recetas**. Lógica en
+  `src/lib/recipes.ts`; foto y miniatura en `components/RecipePhoto.tsx`
+  (`usePhotoDraft`: la foto elegida se comprime a 1000 px y **se sube al
+  guardar**, no al elegirla); macros con `parseNum` y `MacroFields`.
+  **Regla de copiar**: al añadir una receta a un plan ("Añadir desde
+  biblioteca" en el editor) se COPIA en `meals`; cambiar o borrar la receta
+  después no toca los planes. Al revés, "Guardar como receta" en cada
+  comida crea una receta copia. Duplicar comida, copiar día y copiar semana
+  conservan `photo_url`.
+- **Fotos de platos**: bucket PÚBLICO `recipe-photos` (fotos de comida, no
+  datos personales), rutas `{coach_id}/{uuid}.jpg`, 5 MB y solo
+  JPG/PNG/WebP. Solo la coach sube, cambia y borra en su carpeta. Recetas y
+  comidas guardan la URL pública; una receta duplicada o una comida copiada
+  comparten el mismo archivo. **Una foto en uso no se borra nunca**: la
+  policy de delete usa `recipe_photo_in_use()` (security definer, mira
+  todas las `meals` y `recipes`), así que al cambiar o quitar la foto de una
+  receta o comida, o al borrarlas, la app intenta borrar el archivo anterior
+  (`removePhotoIfUnused`) y solo se borra si ya no lo usa nadie. La clienta
+  ve la foto en Nutrición (miniatura y grande al desplegar, carga diferida).
 - Franjas de comida: lista y orden únicos en `src/lib/meals.ts` (`MEAL_SLOTS`,
   `sortBySlot`), usados por el editor de la coach y la pestaña de la clienta.
 - Sugerencias (`suggestions`, 0013): la clienta inserta y lee las suyas, sin
@@ -385,15 +412,18 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 | 0017 | Reaplica la seguridad de `messages` de la 0010 (en producción quedó sin policies: el chat no enviaba) |
 | 0018 | Macros con decimales: `meals` y `meal_plans` (kcal y g) pasan de `int` a `numeric(6,1)` |
 | 0019 | Medidas por lado: `biceps_l_cm`/`_r_cm`, `thigh_l_cm`/`_r_cm`, `calf_l_cm`/`_r_cm`; `arm_cm`, `thigh_cm`, `calf_cm` y `shoulders_cm` pasan a legado (no se borran) |
+| 0020 | Biblioteca de recetas: `recipe_categories`, `recipes` (solo su coach), `is_coach()`, bucket público `recipe-photos` con policies de la coach en su carpeta y `recipe_photo_in_use()` (no se borra una foto en uso) |
 
-**La siguiente es `0020_…`.**
+**La siguiente es `0021_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
 Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
-escritura nueva a la app, añádela también ahí.
+escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
+comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
+recetas): dan OK si quedan bloqueadas.
 
 ## Variables de entorno (`.env.local`, y las mismas en Vercel)
 ```
@@ -463,6 +493,9 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - Paleta "A · Minimal" (negro, blanco y toques dorados), **elegida por
   Nathalie** (diciembre 2026): botones y selección en ink, dorado solo en
   detalles, `accent2` neutro. Sin migración.
+- Biblioteca de recetas (`/coach/recetas`), "Añadir desde biblioteca" y
+  "Guardar como receta" en el editor de planes y foto del plato en la
+  Nutrición de la clienta (requiere la 0020).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
