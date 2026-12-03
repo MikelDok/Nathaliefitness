@@ -46,7 +46,7 @@ function mix(a: string, b: string, t: number): string {
  * Colores del tema activo (la librería solo acepta colores, no var()).
  * Oscuro: cuerpo en raised y músculos un tono intermedio entre line y muted
  * (line solo queda casi igual que raised), resaltado al 85 %.
- * Claro: igual pero con algo menos de muted (sobre el rosa claro, un cuerpo
+ * Claro: igual pero con algo menos de muted (sobre el fondo claro, un cuerpo
  * blanco no se distinguía del fondo), resaltado al 60 %.
  */
 function readPalette(): Palette {
