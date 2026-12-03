@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import TrendPanel from "@/components/progress/TrendPanel";
-import { usedFields, type Measurement } from "@/lib/measurements";
+import { shortLabel, usedFields, type Measurement } from "@/lib/measurements";
 import { seriesOf } from "@/lib/progress";
 
 /** Medidas corporales (sin el peso): chips con las que tienen datos + su gráfica. */
@@ -25,7 +25,7 @@ export default function MeasurePanel({ measurements }: { measurements: Measureme
         {fields.map((f) => (
           <button key={f.key} onClick={() => setKey(f.key)} role="radio" aria-checked={f.key === field.key}
             className={`chip shrink-0 ${f.key === field.key ? "chip-active" : ""}`}>
-            {f.label}
+            {shortLabel(f)}
           </button>
         ))}
       </div>

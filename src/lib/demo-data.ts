@@ -97,8 +97,13 @@ export function demoMeasurements(): Measurement[] {
   return w.map((kg, i) => ({
     id: `m${i}`, measured_at: daysAgo(2 + (w.length - 1 - i) * 15), note: null,
     weight_kg: kg, waist_cm: waist[i], hip_cm: hip[i],
-    arm_cm: i % 3 === 0 ? 31 - i * 0.1 : null, // medida tomada de vez en cuando
+    // bíceps izquierdo y derecho, tomados de vez en cuando (desde la 0019)
+    biceps_l_cm: i % 3 === 0 && i >= 6 ? 30.5 - (i - 6) * 0.1 : null,
+    biceps_r_cm: i % 3 === 0 && i >= 6 ? 31 - (i - 6) * 0.1 : null,
+    // legado: brazo sin lado en las mediciones antiguas
+    arm_cm: i % 3 === 0 && i < 6 ? 31 - i * 0.1 : null,
     chest_cm: null, shoulders_cm: null, thigh_cm: null, calf_cm: null, neck_cm: null, legs_cm: null,
+    thigh_l_cm: null, thigh_r_cm: null, calf_l_cm: null, calf_r_cm: null,
   }));
 }
 

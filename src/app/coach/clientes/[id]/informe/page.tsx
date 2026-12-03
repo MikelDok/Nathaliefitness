@@ -8,7 +8,7 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
-import { SELECT, usedFields, formatDate, type Measurement } from "@/lib/measurements";
+import { SELECT, usedFields, formatDate, shortLabel, type Measurement } from "@/lib/measurements";
 import { fmtNum, fmtDelta } from "@/lib/progress";
 
 type Profile = { full_name: string };
@@ -96,7 +96,7 @@ export default function InformeProgreso({ params }: { params: Promise<{ id: stri
                     <th className="py-1.5 pr-3 font-semibold">Fecha</th>
                     {cols.map((f) => (
                       <th key={f.key} className="py-1.5 pr-3 text-right font-semibold">
-                        {f.label} <span className="font-normal text-[#666666]">({f.unit})</span>
+                        {shortLabel(f)} <span className="font-normal text-[#666666]">({f.unit})</span>
                       </th>
                     ))}
                   </tr>

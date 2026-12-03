@@ -230,6 +230,13 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   un icono en Entreno. Duplicar y copiar semana copian `coach_notes` y
   `hidden`.
 - Programa activo: como mucho uno por clienta, vía RPC `set_active_program` (0008).
+- Medidas (0019): orden de Nathalie: Peso, Cuello, Pecho, Bíceps izq/der,
+  Cintura, Cadera, Muslo izq/der, Gemelo izq/der. Cada `Field` lleva `short`
+  (tablas, chips, historial), `group`/`side` (la pareja va en una misma fila
+  del formulario, `EXTRA_ROWS`) y `legacy`. De legado: `arm_cm`, `thigh_cm`,
+  `calf_cm`, `shoulders_cm` y `legs_cm`: fuera del formulario y visibles
+  (historial, gráficas, ficha, Excel, informe) solo si tienen datos; no se
+  convierten a izquierdo/derecho.
 - Medidas: definición única en `src/lib/measurements.ts` (formulario, ficha,
   Excel e informe); añadir una medida = tocar ese archivo + una migración.
 - `profiles` tiene **permisos de columna** (0012): la clienta solo puede
@@ -363,8 +370,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 | 0016 | `profiles.onboarded_at` (bienvenida vista) + `grant update (onboarded_at)` |
 | 0017 | Reaplica la seguridad de `messages` de la 0010 (en producción quedó sin policies: el chat no enviaba) |
 | 0018 | Macros con decimales: `meals` y `meal_plans` (kcal y g) pasan de `int` a `numeric(6,1)` |
+| 0019 | Medidas por lado: `biceps_l_cm`/`_r_cm`, `thigh_l_cm`/`_r_cm`, `calf_l_cm`/`_r_cm`; `arm_cm`, `thigh_cm`, `calf_cm` y `shoulders_cm` pasan a legado (no se borran) |
 
-**La siguiente es `0019_…`.**
+**La siguiente es `0020_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como

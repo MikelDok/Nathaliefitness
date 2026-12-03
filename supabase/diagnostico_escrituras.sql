@@ -145,6 +145,16 @@ begin
        on conflict (client_id, measured_at)
        do update set weight_kg = excluded.weight_kg, waist_cm = excluded.waist_cm, note = excluded.note$q$, cl, hoy, M)));
 
+  -- medidas por lado (0019); como en la app, la segunda vez actualiza
+  t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Medidas izquierda/derecha (0019, upsert)', 's', jsonb_build_array(
+    format($q$insert into measurements (client_id, measured_at, neck_cm, chest_cm, biceps_l_cm, biceps_r_cm,
+         waist_cm, hip_cm, thigh_l_cm, thigh_r_cm, calf_l_cm, calf_r_cm, note)
+       values (%L, %L, 32.5, 90, 29.5, 30.1, 70, 98, 55.2, 55.8, 35.4, 35.6, %L)
+       on conflict (client_id, measured_at)
+       do update set biceps_l_cm = excluded.biceps_l_cm, biceps_r_cm = excluded.biceps_r_cm,
+         thigh_l_cm = excluded.thigh_l_cm, thigh_r_cm = excluded.thigh_r_cm,
+         calf_l_cm = excluded.calf_l_cm, calf_r_cm = excluded.calf_r_cm, note = excluded.note$q$, cl, hoy, M)));
+
   t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Fotos: subir (storage progress-photos)', 's', jsonb_build_array(
     format($q$insert into storage.objects (bucket_id, name) values ('progress-photos', %L)$q$, cl || '/' || M || '-front.jpg')));
 

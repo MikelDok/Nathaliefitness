@@ -12,7 +12,7 @@ import DeleteButton from "@/components/DeleteButton";
 import { getSupabase } from "@/lib/supabase";
 import { addDays, localDay, parseLocalDay } from "@/lib/dates";
 import {
-  SELECT, usedFields, toExportRows, formatDate, type Measurement,
+  SELECT, usedFields, toExportRows, formatDate, shortLabel, type Measurement,
 } from "@/lib/measurements";
 import TrendPanel from "@/components/progress/TrendPanel";
 import LoadsPanel from "@/components/progress/LoadsPanel";
@@ -367,7 +367,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
                       <th className="eyebrow py-2 pr-4 font-semibold">Fecha</th>
                       {cols.map((f) => (
                         <th key={f.key} className="eyebrow py-2 pr-4 text-right font-semibold">
-                          {f.label} ({f.unit})
+                          <abbr title={f.label} className="no-underline">{shortLabel(f)}</abbr> ({f.unit})
                         </th>
                       ))}
                       <th className="eyebrow py-2 font-semibold">Nota</th>

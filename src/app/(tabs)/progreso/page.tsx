@@ -12,7 +12,7 @@ import MeasurePanel from "@/components/progress/MeasurePanel";
 import LoadsPanel from "@/components/progress/LoadsPanel";
 import { seriesOf, fmtNum, fmtDelta, type LoadLog } from "@/lib/progress";
 import {
-  FIELDS, MAIN_FIELDS, EXTRA_FIELDS, SELECT, formatDate,
+  FIELDS, MAIN_FIELDS, EXTRA_FIELDS, EXTRA_ROWS, SELECT, formatDate, shortLabel,
   type Measurement,
 } from "@/lib/measurements";
 
@@ -234,15 +234,19 @@ export default function Progreso() {
               Más medidas (opcional)
               {extrasFilled > 0 && ` · ${extrasFilled} rellena${extrasFilled > 1 ? "s" : ""}`}
             </summary>
-            <div className="grid grid-cols-2 gap-2 border-t border-line p-3">
-              {EXTRA_FIELDS.map((f) => (
-                <label key={f.key} className="block">
-                  <span className="eyebrow text-[10px]">{f.label}</span>
-                  <input value={form[f.key] || ""} onChange={(e) => setField(f.key, e.target.value)}
-                    type="text" inputMode="decimal" placeholder={f.unit}
-                    aria-label={`${f.label} en centímetros`}
-                    className="field figure mt-1 px-2 py-2 text-center text-base" />
-                </label>
+            {/* una fila por medida; las parejas, izquierdo | derecho en la misma fila */}
+            <div className="space-y-2 border-t border-line p-3">
+              {EXTRA_ROWS.map((row) => (
+                <div key={row.label} className="flex items-center gap-2">
+                  <span className="eyebrow w-16 shrink-0 text-[10px]">{row.label}</span>
+                  {row.fields.map((f) => (
+                    <input key={f.key} value={form[f.key] || ""} onChange={(e) => setField(f.key, e.target.value)}
+                      type="text" inputMode="decimal"
+                      placeholder={f.side ? `${f.side} (${f.unit})` : f.unit}
+                      aria-label={`${f.label} en centímetros`}
+                      className="field figure min-w-0 flex-1 px-2 py-2 text-center text-base" />
+                  ))}
+                </div>
               ))}
             </div>
           </details>
@@ -275,7 +279,7 @@ export default function Progreso() {
                   <p className="text-sm font-medium">{formatDate(m.measured_at)}</p>
                   {vals.length > 0 && (
                     <p className="mt-0.5 text-xs text-muted">
-                      {vals.map((f) => `${f.label} ${fmtNum(m[f.key]!)} ${f.unit}`).join(" · ")}
+                      {vals.map((f) => `${shortLabel(f)} ${fmtNum(m[f.key]!)} ${f.unit}`).join(" · ")}
                     </p>
                   )}
                   {m.note && (
