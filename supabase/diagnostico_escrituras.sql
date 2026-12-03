@@ -129,6 +129,10 @@ begin
        select id, %L, true from habits where client_id = %L and title = %L
        on conflict (habit_id, logged_on) do update set done = excluded.done$q$, hoy, cl, M)));
 
+  t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Hábitos: archivar', 's', jsonb_build_array(
+    format($q$insert into habits (client_id, title) values (%L, %L)$q$, cl, M),
+    format($q$update habits set active = false where client_id = %L and title = %L$q$, cl, M)));
+
   t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Agua: vaso (upsert)', 's', jsonb_build_array(
     format($q$insert into water_logs (client_id, logged_on, ml) values (%L, %L, 250)
        on conflict (client_id, logged_on) do update set ml = excluded.ml$q$, cl, hoy)));
@@ -204,6 +208,13 @@ begin
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Hábitos de la clienta: crear', 's', jsonb_build_array(
       format($q$insert into habits (client_id, title) values (%L, %L)$q$, cl, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Hábitos de la clienta: renombrar, archivar, reactivar y borrar', 's', jsonb_build_array(
+      format($q$insert into habits (client_id, title) values (%L, %L)$q$, cl, M),
+      format($q$update habits set title = %L where client_id = %L and title = %L$q$, M || ' (editado)', cl, M),
+      format($q$update habits set active = false where client_id = %L and title = %L$q$, cl, M || ' (editado)'),
+      format($q$update habits set active = true where client_id = %L and title = %L$q$, cl, M || ' (editado)'),
+      format($q$delete from habits where client_id = %L and title = %L$q$, cl, M || ' (editado)')));
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Citas: crear', 's', jsonb_build_array(
       format($q$insert into appointments (client_id, created_by, title, kind, starts_at, duration_min,

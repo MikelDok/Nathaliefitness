@@ -3,9 +3,12 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, Lock, MessageCircle, NotebookPen, Printer,
+  Archive, ArchiveRestore, CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, Lock, MessageCircle,
+  NotebookPen, Pencil, Printer,
 } from "lucide-react";
 import { Avatar, ICON } from "@/components/ui";
+import { useConfirm } from "@/lib/useConfirm";
+import DeleteButton from "@/components/DeleteButton";
 import { getSupabase } from "@/lib/supabase";
 import { addDays, localDay, parseLocalDay } from "@/lib/dates";
 import {
@@ -24,7 +27,8 @@ type CheckIn = {
   stress: number | null; training_feel: number | null;
   difficulties: string | null; comments: string | null; coach_reply: string | null;
 };
-type Habit = { id: string; title: string; active: boolean; week: boolean[] };
+/** `logged`: tiene algún registro (entonces no se puede borrar, solo archivar). */
+type Habit = { id: string; title: string; active: boolean; week: boolean[]; logged: boolean };
 type SharedPhoto = { id: string; taken_at: string; angle: string; storage_path: string; url?: string };
 type Log = {
   id: string; performed_at: string; note: string | null;
@@ -40,6 +44,10 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [habits, setHabits] = useState<Habit[]>([]);
   const [newHabit, setNewHabit] = useState("");
+  // hábito cuyo título se está editando y el texto en curso
+  const [habitEdit, setHabitEdit] = useState<{ id: string; title: string } | null>(null);
+  const [habitMsg, setHabitMsg] = useState<string | null>(null);
+  const delHabit = useConfirm(); // borrado con doble toque
   const [photos, setPhotos] = useState<SharedPhoto[]>([]);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
@@ -113,17 +121,21 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
     const { data: hb } = await sb.from("habits").select("id,title,active")
       .eq("client_id", id).order("title");
     const ids = (hb || []).map((h) => h.id);
-    const [{ data: hl }, { data: wl }] = await Promise.all([
+    const [{ data: hl }, { data: wl }, logged] = await Promise.all([
       ids.length
         ? sb.from("habit_logs").select("habit_id,logged_on").in("habit_id", ids).gte("logged_on", sinceStr)
         : Promise.resolve({ data: [] as { habit_id: string; logged_on: string }[] }),
       sb.from("water_logs").select("logged_on,ml").eq("client_id", id).gte("logged_on", sinceStr),
+      // ¿tiene historial? (uno por hábito: así no lo corta el límite de filas)
+      Promise.all(ids.map((hid) => hasHabitLogs(hid))),
     ]);
     const days: string[] = Array.from({ length: 7 }, (_, i) => localDay(addDays(since, i)));
-    setHabits(((hb || []) as { id: string; title: string; active: boolean }[]).map((h) => ({
+    // activos primero (por título); los archivados, al final
+    setHabits(((hb || []) as { id: string; title: string; active: boolean }[]).map((h, i) => ({
       ...h,
       week: days.map((d) => (hl || []).some((l) => l.habit_id === h.id && l.logged_on === d)),
-    })));
+      logged: logged[i],
+    })).sort((a, b) => Number(b.active) - Number(a.active)));
     setWater(days.map((d) => (wl || []).find((w) => w.logged_on === d)?.ml ?? 0));
     setLoading(false);
   }
@@ -137,6 +149,56 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
     const { error } = await sb.from("habits").insert({ client_id: id, title: t });
     if (error) { setMsg("No se pudo asignar el hábito (¿falta la migración 0007?)."); return; }
     setNewHabit(""); load();
+  }
+
+  /** true si el hábito tiene algún registro, o si no se puede comprobar (ante la duda, no se borra). */
+  async function hasHabitLogs(habitId: string): Promise<boolean> {
+    const sb = getSupabase();
+    if (!sb) return true;
+    const { data, error } = await sb.from("habit_logs").select("habit_id").eq("habit_id", habitId).limit(1);
+    return error ? true : (data || []).length > 0;
+  }
+
+  /** Guarda el título editado en línea. */
+  async function saveHabitTitle() {
+    if (!habitEdit) return;
+    const t = habitEdit.title.trim();
+    if (!t) { setHabitMsg("El hábito necesita un título."); return; }
+    const sb = getSupabase();
+    if (!sb) return;
+    setHabitMsg(null);
+    const { error } = await sb.from("habits").update({ title: t }).eq("id", habitEdit.id);
+    if (error) { setHabitMsg("No se pudo cambiar el título."); return; }
+    setHabits((hs) => hs.map((h) => (h.id === habitEdit.id ? { ...h, title: t } : h)));
+    setHabitEdit(null);
+  }
+
+  /** Archiva o reactiva: el historial se conserva y la clienta solo ve los activos. */
+  async function toggleHabit(h: Habit) {
+    const sb = getSupabase();
+    if (!sb) return;
+    setHabitMsg(null);
+    const { error } = await sb.from("habits").update({ active: !h.active }).eq("id", h.id);
+    if (error) { setHabitMsg(h.active ? "No se pudo archivar." : "No se pudo reactivar."); return; }
+    load();
+  }
+
+  /**
+   * Borra un hábito sin registros. habit_logs tiene `on delete cascade`, así
+   * que se vuelve a comprobar justo antes: si ya tiene historial, no se borra.
+   */
+  async function removeHabit(h: Habit) {
+    if (!delHabit.confirm(h.id)) return;
+    const sb = getSupabase();
+    if (!sb) return;
+    setHabitMsg(null);
+    if (await hasHabitLogs(h.id)) {
+      setHabitMsg("Este hábito ya tiene registros: archívalo para conservar su historial.");
+      load(); return;
+    }
+    const { error } = await sb.from("habits").delete().eq("id", h.id);
+    if (error) { setHabitMsg("No se pudo borrar."); return; }
+    load();
   }
 
   /** Guarda las notas privadas al salir del campo. */
@@ -375,17 +437,52 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
             </li>
             {habits.length === 0 ? (
               <li className="py-3 text-sm text-muted">Sin hábitos asignados.</li>
-            ) : habits.map((h) => (
-              <li key={h.id} className="flex items-center justify-between gap-3 py-3">
-                <span className={`min-w-0 truncate text-sm ${h.active ? "" : "text-muted line-through"}`}>{h.title}</span>
-                <span className="flex shrink-0 gap-1.5" aria-label={`${h.week.filter(Boolean).length} de 7 días`}>
-                  {h.week.map((done, i) => (
-                    <span key={i} aria-hidden className={`h-3 w-3 rounded-full ${done ? "bg-ok" : "bg-raised"}`} />
-                  ))}
-                </span>
+            ) : habits.map((h) => habitEdit?.id === h.id ? (
+              <li key={h.id} className="space-y-2 py-3">
+                <input value={habitEdit.title} autoFocus aria-label="Título del hábito"
+                  onChange={(e) => setHabitEdit({ id: h.id, title: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveHabitTitle();
+                    if (e.key === "Escape") setHabitEdit(null);
+                  }}
+                  className="field" />
+                <div className="flex gap-2">
+                  <button onClick={saveHabitTitle} className="btn-primary flex-1">Guardar</button>
+                  <button onClick={() => setHabitEdit(null)} className="chip bg-surface px-5 text-ink">Cancelar</button>
+                </div>
+              </li>
+            ) : (
+              <li key={h.id} className="flex items-center gap-1 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className={`truncate text-sm ${h.active ? "" : "text-muted line-through"}`}>
+                    {h.title}
+                    {!h.active && <span className="sr-only"> (archivado)</span>}
+                  </p>
+                  <span className="mt-1.5 flex gap-1.5" aria-label={`${h.week.filter(Boolean).length} de 7 días`}>
+                    {h.week.map((done, i) => (
+                      <span key={i} aria-hidden className={`h-3 w-3 rounded-full ${done ? "bg-ok" : "bg-raised"}`} />
+                    ))}
+                  </span>
+                </div>
+                <button onClick={() => { setHabitMsg(null); setHabitEdit({ id: h.id, title: h.title }); }}
+                  aria-label={`Editar ${h.title}`} title="Editar"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink">
+                  <Pencil {...ICON} />
+                </button>
+                <button onClick={() => toggleHabit(h)}
+                  aria-label={`${h.active ? "Archivar" : "Reactivar"} ${h.title}`}
+                  title={h.active ? "Archivar (conserva el historial)" : "Reactivar"}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:text-ink">
+                  {h.active ? <Archive {...ICON} /> : <ArchiveRestore {...ICON} />}
+                </button>
+                {!h.logged && (
+                  <DeleteButton armed={delHabit.pending === h.id} onClick={() => removeHabit(h)}
+                    label={`Borrar ${h.title}`} />
+                )}
               </li>
             ))}
           </ul>
+          {habitMsg && <p role="status" className="mt-2 text-xs text-danger">{habitMsg}</p>}
           <div className="mt-3 flex gap-2">
             <input value={newHabit} onChange={(e) => setNewHabit(e.target.value)}
               placeholder="Asignar hábito (p. ej. 10.000 pasos)" aria-label="Nuevo hábito"

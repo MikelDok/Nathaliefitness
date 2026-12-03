@@ -18,8 +18,9 @@ export default function Habitos() {
     const sb = getSupabase();
     if (!sb) { setLoading(false); return; }
     const { data: u } = await sb.auth.getUser();
+    // solo los activos: los archivados conservan su historial, pero ya no se muestran
     const { data } = await sb.from("habits").select("id,title,active")
-      .eq("client_id", u.user!.id).order("title");
+      .eq("client_id", u.user!.id).eq("active", true).order("title");
     setHabits((data as Habit[]) || []);
     setLoading(false);
   }
@@ -36,10 +37,12 @@ export default function Habitos() {
     setTitle(""); load();
   }
 
-  async function toggleActive(h: Habit) {
+  async function archive(h: Habit) {
+    setMsg(null);
     const sb = getSupabase();
     if (!sb) return;
-    await sb.from("habits").update({ active: !h.active }).eq("id", h.id);
+    const { error } = await sb.from("habits").update({ active: false }).eq("id", h.id);
+    if (error) { setMsg("No se pudo archivar."); return; }
     load();
   }
 
@@ -68,7 +71,10 @@ export default function Habitos() {
           </button>
         </div>
         {msg && <p className="text-xs text-danger">{msg}</p>}
-        <p className="text-[11px] text-muted">Tu entrenadora también puede asignarte hábitos; aparecerán aquí.</p>
+        <p className="text-[11px] text-muted">
+          Tu entrenadora también puede asignarte hábitos; aparecerán aquí. Si archivas uno,
+          se guarda su historial y tu entrenadora puede reactivarlo.
+        </p>
       </section>
 
       <section>
@@ -79,10 +85,9 @@ export default function Habitos() {
           <ul className="divide-y divide-line">
             {habits.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-3 py-3">
-                <span className={`text-sm ${h.active ? "" : "text-muted line-through"}`}>{h.title}</span>
-                <button onClick={() => toggleActive(h)}
-                  className="chip shrink-0 bg-surface">
-                  {h.active ? "Pausar" : "Reactivar"}
+                <span className="text-sm">{h.title}</span>
+                <button onClick={() => archive(h)} className="chip shrink-0 bg-surface">
+                  Archivar
                 </button>
               </li>
             ))}
