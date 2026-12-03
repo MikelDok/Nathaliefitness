@@ -6,15 +6,22 @@ import { fmtNum } from "@/lib/progress";
 
 export type Item = { qty: number | null; unit: string; name: string; key: string };
 
-/** "200 g lentejas" → { qty: 200, unit: "g", name: "lentejas" }. Sin cantidad: qty null. */
+/** Guiones o viñetas al principio de la línea ("- ", "• ", "* ", "– ", "— "). */
+const BULLET = /^[\s\-•*–—]+/;
+
+/**
+ * "200 g lentejas" → { qty: 200, unit: "g", name: "lentejas" }. Sin cantidad: qty null.
+ * Ignora un guion o viñeta inicial ("- 20 g pan wasa"); lo guardado no cambia.
+ */
 export function parseLine(line: string): Item {
-  const m = line.trim().match(/^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l|ud|uds|x|tr|cdta|cda)?\.?\s+(.+)$/i);
+  const clean = line.replace(BULLET, "").trim();
+  const m = clean.match(/^(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l|ud|uds|x|tr|cdta|cda)?\.?\s+(.+)$/i);
   if (m) {
     const name = m[3].trim();
     const unit = (m[2] || "x").toLowerCase();
     return { qty: parseFloat(m[1].replace(",", ".")), unit, name, key: `${name.toLowerCase()}|${unit}` };
   }
-  const name = line.trim();
+  const name = clean;
   return { qty: null, unit: "", name, key: name.toLowerCase() };
 }
 
