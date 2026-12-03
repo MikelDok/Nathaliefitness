@@ -231,7 +231,9 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `hidden`.
 - Programa activo: como mucho uno por clienta, vía RPC `set_active_program` (0008).
 - Medidas (0019): orden de Nathalie: Peso, Cuello, Pecho, Bíceps izq/der,
-  Cintura, Cadera, Muslo izq/der, Gemelo izq/der. Cada `Field` lleva `short`
+  Cintura, Cadera, Muslo izq/der, Gemelo izq/der. Columnas por lado:
+  `biceps_l_cm`/`biceps_r_cm`, `thigh_l_cm`/`thigh_r_cm`,
+  `calf_l_cm`/`calf_r_cm` (`numeric(5,1)`). Cada `Field` lleva `short`
   (tablas, chips, historial), `group`/`side` (la pareja va en una misma fila
   del formulario, `EXTRA_ROWS`) y `legacy`. De legado: `arm_cm`, `thigh_cm`,
   `calf_cm`, `shoulders_cm` y `legs_cm`: fuera del formulario y visibles
@@ -436,6 +438,14 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - Nutrición: macros con decimales (requiere la 0018), editar comidas,
   ingredientes con guion en la lista de la compra y kcal/macros ocultas a la
   clienta.
+- Panel (encargo 1B): hábitos editables y archivables desde la ficha
+  (opción A), orden, cambio de ejercicio y nota por ejercicio en el
+  constructor, y navegación del panel en rejilla en el móvil.
+- Bandeja de chats `/coach/mensajes` con contador de no leídos.
+- Medidas izquierda/derecha (0019 **aplicada** en producción, diciembre
+  2026). Al aplicarla había 3 registros con `arm_cm`, `thigh_cm` y
+  `calf_cm` (ninguno con `shoulders_cm`): se quedan como legado
+  "(antiguo)", sin convertir.
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
