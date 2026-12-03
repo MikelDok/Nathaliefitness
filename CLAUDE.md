@@ -68,6 +68,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     sugerencias, FAQs). Sin migrar: `diario/` (oculto). El informe y la hoja
     impresa de la compra siguen en papel blanco con hex (solo heredan la
     fuente de los h1).
+  - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
+    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -198,6 +200,18 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   de texto da una sola fila. `supabase/convertir_esquemas.sql` (no es
   migración, se aplica a mano una vez) pasa los 2 esquemas antiguos de la
   base a canónico; la app los lee bien igualmente.
+- **Hábitos**: se archivan (`habits.active = false`), no se borran:
+  `habit_logs` tiene `on delete cascade`. En la ficha, lápiz (título en
+  línea), Archivar/Reactivar (archivados tachados y al final) y papelera
+  solo si el hábito no tiene ningún registro (se comprueba otra vez justo
+  antes de borrar). Inicio y `/habitos` de la clienta solo muestran los
+  activos; ella también puede archivar.
+- Constructor: flechas para subir/bajar (renumera el día 1..n), selector
+  para cambiar el ejercicio de una fila (misma fila: sus `exercise_logs`
+  se conservan) y **nota para la clienta** (`program_exercises.coach_notes`),
+  que ella ve en el detalle del ejercicio ("Nota de tu entrenadora") y con
+  un icono en Entreno. Duplicar y copiar semana copian `coach_notes` y
+  `hidden`.
 - Programa activo: como mucho uno por clienta, vía RPC `set_active_program` (0008).
 - Medidas: definición única en `src/lib/measurements.ts` (formulario, ficha,
   Excel e informe); añadir una medida = tocar ese archivo + una migración.
