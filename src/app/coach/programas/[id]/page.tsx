@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, MessageSquareText, Plus } from "lucide-react";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { PLAN_SELECT, WEEKDAYS } from "@/lib/agenda";
 import { DEFAULT_DRAFT, schemeShort } from "@/lib/scheme";
@@ -18,11 +18,15 @@ type Exercise = { id: string; name: string; muscle_group: string };
 type Row = {
   id: string; week: number; day: number; position: number; set_scheme: string;
   set_type: string | null; rest_seconds: number | null; hidden: boolean; exercise_id: string;
+  coach_notes: string | null;
 };
 
 /** "" → null (la clienta usará 90 s); si no, segundos enteros ≥ 0. */
 const parseRest = (v: string): number | null =>
   v.trim() === "" ? null : Math.max(0, Math.round(+v) || 0);
+
+/** Nota para la clienta: "" → null. */
+const cleanNote = (v: string): string | null => v.trim() || null;
 
 /** Descanso que verá la clienta si la coach no indica ninguno (igual que en el detalle). */
 const DEFAULT_REST = 90;
@@ -36,8 +40,11 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
   const [day, setDay] = useState(1);
   const [exId, setExId] = useState("");
   const [fields, setFields] = useState<PlanFields>({ draft: DEFAULT_DRAFT, type: "normal", rest: "90" });
+  const [note, setNote] = useState("");
   // fila que se está editando y sus valores (el ejercicio también se puede cambiar)
-  const [editing, setEditing] = useState<{ id: string; exerciseId: string; fields: PlanFields } | null>(null);
+  const [editing, setEditing] = useState<{
+    id: string; exerciseId: string; note: string; fields: PlanFields;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const del = useConfirm(); // borrado con doble toque
@@ -53,7 +60,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     const [{ data: p }, { data: ex }, { data: pe }] = await Promise.all([
       sb.from("programs").select(PLAN_SELECT).eq("id", id).maybeSingle(),
       sb.from("exercises").select("id,name,muscle_group").order("name"),
-      sb.from("program_exercises").select("id,week,day,position,set_scheme,set_type,rest_seconds,hidden,exercise_id").eq("program_id", id).order("position"),
+      sb.from("program_exercises").select("id,week,day,position,set_scheme,set_type,rest_seconds,hidden,exercise_id,coach_notes").eq("program_id", id).order("position"),
     ]);
     setProgram(p);
     setStartsOn(p?.starts_on || "");
@@ -90,8 +97,10 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
       set_scheme: schemeOf(fields),
       set_type: fields.type,
       rest_seconds: parseRest(fields.rest),
+      coach_notes: cleanNote(note),
     });
     if (error) { setMsg("No se pudo añadir."); return; }
+    setNote(""); // la nota es de ese ejercicio: no se arrastra al siguiente
     load();
   }
 
@@ -109,7 +118,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     setEditing((cur) => (cur?.id === row.id
       ? null
       : {
-        id: row.id, exerciseId: row.exercise_id,
+        id: row.id, exerciseId: row.exercise_id, note: row.coach_notes ?? "",
         fields: fieldsFrom(row.set_scheme, row.set_type, row.rest_seconds),
       }));
   }
@@ -128,6 +137,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
       set_scheme: schemeOf(editing.fields),
       set_type: editing.fields.type,
       rest_seconds: parseRest(editing.fields.rest),
+      coach_notes: cleanNote(editing.note),
     };
     setSaving(true);
     const { error } = await sb.from("program_exercises").update(patch).eq("id", editing.id);
@@ -267,10 +277,16 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
                       </div>
                       <span className="figure w-5 shrink-0 text-lg text-muted">{i + 1}</span>
                       <button type="button" onClick={() => toggleEdit(r)} aria-expanded={editing?.id === r.id}
-                        aria-label={`Editar ${exName(r.exercise_id)}: ${r.set_type || "normal"}, ${schemeShort(r.set_scheme)}, descanso ${r.rest_seconds ?? DEFAULT_REST} s`}
+                        aria-label={`Editar ${exName(r.exercise_id)}: ${r.set_type || "normal"}, ${schemeShort(r.set_scheme)}, descanso ${r.rest_seconds ?? DEFAULT_REST} s${r.coach_notes ? ", con nota para la clienta" : ""}`}
                         className={`min-w-0 flex-1 text-left ${r.hidden ? "opacity-50" : ""}`}>
                         <span className="flex items-center gap-2 text-sm font-medium">
                           <span className="truncate">{exName(r.exercise_id)}</span>
+                          {r.coach_notes && (
+                            <MessageSquareText size={14} strokeWidth={1.75} aria-hidden
+                              className="shrink-0 text-accent">
+                              <title>Con nota para la clienta</title>
+                            </MessageSquareText>
+                          )}
                           {r.hidden && (
                             <span className="chip min-h-6 shrink-0 bg-surface px-2.5 text-[10px]">Oculto</span>
                           )}
@@ -303,6 +319,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
                         </div>
                         <SchemeEditor idPrefix={`edit-${r.id}`} value={editing.fields}
                           onChange={(f) => setEditing({ ...editing, fields: f })} />
+                        <NoteField value={editing.note} onChange={(v) => setEditing({ ...editing, note: v })} />
                         {msg && <p className="text-xs text-accent">{msg}</p>}
                         <div className="flex gap-2">
                           <button onClick={saveEdit} disabled={saving} className="btn-primary flex-1">
@@ -331,6 +348,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
               {exercises.map((e) => <option key={e.id} value={e.id}>{e.name} · {e.muscle_group}</option>)}
             </select>
             <SchemeEditor idPrefix="add" value={fields} onChange={setFields} />
+            <NoteField value={note} onChange={setNote} />
             {msg && !editing && <p className="text-xs text-accent">{msg}</p>}
             <button onClick={add} className="btn-primary w-full">
               <Plus size={18} strokeWidth={2.25} aria-hidden /> Añadir a la sesión
@@ -376,5 +394,17 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
         </div>
       </div>
     </main>
+  );
+}
+
+/** Nota de la coach que la clienta ve encima de las series del ejercicio. */
+function NoteField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block space-y-1 text-xs text-muted">
+      <span>Nota para la clienta (opcional)</span>
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={2} maxLength={500}
+        placeholder="P. ej. baja lento, 3 s en la bajada"
+        className="field bg-raised px-3 py-2 text-sm text-ink" />
+    </label>
   );
 }

@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, ChevronRight, CloudOff, Trophy, VideoOff } from "lucide-react";
+import { Check, ChevronRight, CloudOff, MessageSquareText, Trophy, VideoOff } from "lucide-react";
 import { CheckDot, ICON, PageHeader } from "@/components/ui";
 import BodyMap from "@/components/BodyMapLazy";
 import { viewOf, zonesOf } from "@/lib/muscles";
@@ -64,6 +64,8 @@ export default function Ejercicio({ params }: { params: Promise<{ id: string }> 
   const [scheme, setScheme] = useState("");
   const [rest, setRest] = useState<number | null>(null);
   const [video, setVideo] = useState<string | null>(null);
+  /** nota de la entrenadora para este ejercicio del programa */
+  const [coachNote, setCoachNote] = useState<string | null>(null);
   const [pr, setPr] = useState<number | null>(null);
   const [lastSets, setLastSets] = useState<LogSet[] | null>(null);
   const [sets, setSets] = useState<SetRow[]>([]);
@@ -157,6 +159,7 @@ export default function Ejercicio({ params }: { params: Promise<{ id: string }> 
       setName(ex.name); setMuscle(ex.muscle); setScheme(ex.scheme);
       setRest(ex.rest);
       setVideo(ex.video || null);
+      setCoachNote(ex.note ?? null);
       setPr(last?.pr ?? null);
       setLastSets(last?.sets ?? null);
       setNext(k >= 0 && k < demo.exercises.length - 1 ? demo.exercises[k + 1].id : null);
@@ -174,7 +177,7 @@ export default function Ejercicio({ params }: { params: Promise<{ id: string }> 
       const uid = session?.user.id ?? null;
       const { data: pe } = await sb
         .from("program_exercises")
-        .select("id,program_id,week,day,set_scheme,set_type,rest_seconds,exercises(name,muscle_group,video_url)")
+        .select("id,program_id,week,day,set_scheme,set_type,rest_seconds,coach_notes,exercises(name,muscle_group,video_url)")
         .eq("id", id).maybeSingle();
       if (!pe) { setLoading(false); return; }
       const ex = pe.exercises as unknown as { name: string; muscle_group: string; video_url: string | null } | null;
@@ -183,6 +186,7 @@ export default function Ejercicio({ params }: { params: Promise<{ id: string }> 
       setScheme(pe.set_scheme);
       setRest(pe.rest_seconds ?? null);
       setVideo(ex?.video_url || null);
+      setCoachNote(pe.coach_notes?.trim() || null);
 
       const [{ data: logs }, { data: dayRows }] = await Promise.all([
         sb.from("exercise_logs")
@@ -288,6 +292,15 @@ export default function Ejercicio({ params }: { params: Promise<{ id: string }> 
           <span className="eyebrow flex-1">Marca personal</span>
           <span className="figure text-[32px]">{fmtNum(pr)}<span className="ml-1 text-base text-muted">KG</span></span>
         </div>
+      )}
+
+      {coachNote && (
+        <section className="rounded-[14px] bg-accent/15 p-4" aria-labelledby="nota-coach">
+          <h2 id="nota-coach" className="eyebrow flex items-center gap-1.5 text-accent">
+            <MessageSquareText size={16} strokeWidth={1.75} aria-hidden /> Nota de tu entrenadora
+          </h2>
+          <p className="mt-2 whitespace-pre-line text-sm">{coachNote}</p>
+        </section>
       )}
 
       <section>

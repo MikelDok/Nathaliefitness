@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarX2, ChevronRight, Dumbbell, PersonStanding } from "lucide-react";
+import { CalendarX2, ChevronRight, Dumbbell, MessageSquareText, PersonStanding } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { localDay } from "@/lib/dates";
@@ -22,18 +22,25 @@ const guiaLink = (
 type Program = { id: string; title: string; weeks: number; days_per_week: number };
 type Row = {
   id: string; week: number; day: number; position: number;
-  set_scheme: string; set_type: string | null;
+  set_scheme: string; set_type: string | null; coach_notes: string | null;
   exercises: { name: string; muscle_group: string } | null;
 };
 
 /** Fila plana de ejercicio: check, nombre en sans 500, detalle en muted. */
-function ExerciseRow({ href, name, detail, done }: { href: string; name: string; detail: string; done: boolean }) {
+function ExerciseRow({ href, name, detail, done, note }: {
+  href: string; name: string; detail: string; done: boolean;
+  /** tiene nota de la entrenadora (se lee en el detalle) */
+  note?: boolean;
+}) {
   return (
     <Link href={href} className="flex items-center gap-3 py-3.5"
-      aria-label={`${name}${done ? " · completado hoy" : ""}`}>
+      aria-label={`${name}${note ? " · con nota de tu entrenadora" : ""}${done ? " · completado hoy" : ""}`}>
       <CheckDot on={done} />
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">{name}</p>
+        <p className="flex items-center gap-1.5 font-medium">
+          <span className="truncate">{name}</span>
+          {note && <MessageSquareText size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-accent" />}
+        </p>
         <p className="mt-0.5 truncate text-xs text-muted">{detail}</p>
       </div>
       <ChevronRight {...ICON} className="shrink-0 text-muted" />
@@ -73,7 +80,7 @@ export default function Entreno() {
       const today = localDay();
       const [{ data: pe }, { data: logs }] = await Promise.all([
         sb.from("program_exercises")
-          .select("id,week,day,position,set_scheme,set_type,exercises(name,muscle_group)")
+          .select("id,week,day,position,set_scheme,set_type,coach_notes,exercises(name,muscle_group)")
           .eq("program_id", p.id).eq("hidden", false).order("position"),
         sb.from("exercise_logs")
           .select("program_exercise_id")
@@ -113,7 +120,7 @@ export default function Entreno() {
             {demo.exercises.map((e) => (
               <li key={e.id}>
                 <ExerciseRow href={`/ejercicio/${e.id}`} name={e.name}
-                  detail={`${e.muscle} · ${e.type} · ${schemeShort(e.scheme)}`} done={e.done} />
+                  detail={`${e.muscle} · ${e.type} · ${schemeShort(e.scheme)}`} done={e.done} note={!!e.note} />
               </li>
             ))}
           </ul>
@@ -171,7 +178,7 @@ export default function Entreno() {
               <li key={r.id}>
                 <ExerciseRow href={`/ejercicio/${r.id}`} name={r.exercises?.name || "Ejercicio"}
                   detail={`${r.exercises?.muscle_group ?? ""} · ${r.set_type || "normal"} · ${schemeShort(r.set_scheme)}`}
-                  done={doneIds.has(r.id)} />
+                  done={doneIds.has(r.id)} note={!!r.coach_notes?.trim()} />
               </li>
             ))}
           </ul>
