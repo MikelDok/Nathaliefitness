@@ -124,7 +124,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
 - Despliegue: **Vercel**, se redespliega solo con cada push a `main` en
   GitHub (`MikelDok/Nathaliefitness`).
 - Sin tests ni ESLint configurados. Verificación: `npm run build` + probar en
-  `npm run dev`.
+  `npm run dev`. Única prueba en script: `node scripts/probar-categorias.mjs`
+  (categorías de la lista de la compra).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -339,6 +340,24 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   viñetas al principio ("- 20 g pan wasa"). La clienta (`/compra`) elige una
   semana; la coach (`/coach/nutricion/[id]/compra`) varias, copia texto para
   WhatsApp e imprime una hoja blanca (con hex, como el informe).
+  **Agrupada por categorías del súper** (sin IA, sin migración), en este
+  orden: Frutas y verduras · Carne y pescado · Huevos y lácteos · Pan,
+  cereales y legumbres · Despensa · Congelados · Bebidas · Otros; solo las
+  que tienen algo, alfabético dentro. `categorizeItem(nombre)` y
+  `groupByCategory` en `src/lib/shopping.ts`; lo usan las dos pantallas,
+  la hoja impresa y el texto de WhatsApp (cabeceras `*Categoría*`). La
+  clienta agrupa lo pendiente; lo comprado sigue en una lista aparte.
+  **Si algo cae en "Otros", añade la palabra en `CATEGORY_KEYWORDS`**
+  (mismo archivo), en la categoría que toque: da igual tildes, mayúsculas
+  y singular/plural ("tomate" vale para "Tomates"). Reglas: se comparan
+  palabras enteras ("pan" no atrapa "panceta"); gana la expresión más
+  larga ("tomate frito" → Despensa aunque "tomate" sea verdura; "leche de
+  avena" → lácteos aunque "avena" sea cereal); a igualdad, la que sale
+  antes; `congelado/a` manda a Congelados (`FROZEN`) y
+  `lata/conserva/bote/tarro/frito` pasan fruta, verdura, carne y pescado a
+  Despensa (`PRESERVED`: "atún en lata"). Tras tocar el diccionario:
+  `node scripts/probar-categorias.mjs` (casos esperados, incluidos los
+  falsos positivos; añade ahí el caso nuevo).
 - Macros de nutrición en `numeric(6,1)` (0018) en `meals` y `meal_plans`.
   **La clienta no ve kcal ni macros** (decisión de Nathalie, para todas, sin
   opción por clienta): la pestaña Nutrición ni siquiera pide esas columnas.
@@ -543,6 +562,8 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   1 clienta con plan, 1 con plan activo después del backfill, 0 plantillas
   activas y 0 clientas con más de un activo; diagnóstico de escrituras
   todo OK (pruebas "Planes:" y negativas de la clienta).
+- Lista de la compra agrupada por categorías del súper (clienta, panel,
+  WhatsApp e impresión), sin migración.
 - RLS: la clienta solo lee su plan de comidas activo (0022 **aplicada**
   en producción, diciembre 2026): las 4 policies de `meal_plans` y
   `meals` comprobadas (las de la clienta con `is_active`, las de la coach
