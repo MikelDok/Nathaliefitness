@@ -601,8 +601,11 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   sin cambios) y diagnóstico todo OK, también "lee su plan activo y sus
   comidas" y "NO lee un plan en preparación" (bloqueado, 0 filas).
 - Revisiones periódicas: aviso en Inicio, próxima fecha en Progreso,
-  frecuencia en la ficha y "Revisiones pendientes" en el Resumen (0023,
-  **pendiente de aplicar** en producción).
+  frecuencia en la ficha y "Revisiones pendientes" en el Resumen. 0023
+  **aplicada** en producción (diciembre 2026): comprobación 2 clientas,
+  las 2 con 14 días, sin permiso de update en la columna y las dos RPC
+  creadas; diagnóstico todo OK, también las 4 pruebas negativas de
+  "Revisiones:" (update directo de la clienta → 42501).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
