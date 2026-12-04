@@ -7,10 +7,12 @@ import Ring from "@/components/Ring";
 import MuscleDay from "@/components/MuscleDay";
 import WaterCard from "@/components/WaterCard";
 import { InstallCard } from "@/components/Install";
+import { ReviewCard } from "@/components/Review";
+import { loadReviews, statusOf, type ReviewStatus } from "@/lib/reviews";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { localDay, localMonday } from "@/lib/dates";
-import { demo } from "@/lib/demo-data";
+import { demo, demoReviews } from "@/lib/demo-data";
 import { unreadTotal } from "@/lib/chat";
 import { fmtNum } from "@/lib/progress";
 import { quoteOfDay } from "@/lib/quotes";
@@ -50,6 +52,8 @@ type Today = {
   lastWeight: number | null;
   /** grupos musculares de la sesión de hoy; null si es descanso o no hay programa */
   todayGroups: (string | null)[] | null;
+  /** revisión periódica (0023); null si no se pudo leer */
+  review: ReviewStatus | null;
 };
 
 export default function Inicio() {
@@ -64,6 +68,7 @@ export default function Inicio() {
   const [nextAppt, setNextAppt] = useState<Appointment | null>(null);
   const [pendingAppt, setPendingAppt] = useState(0);
   const [todayGroups, setTodayGroups] = useState<(string | null)[] | null>(null);
+  const [review, setReview] = useState<ReviewStatus | null>(null);
   const [loading, setLoading] = useState(requireAuth);
 
   useEffect(() => {
@@ -76,7 +81,7 @@ export default function Inicio() {
       if (!uid) { setLoading(false); return; }
       const today = localDay();
       const [{ data: prog }, { count: logs }, { data: ci }, { data: ms }, { data: hb }, { data: hl }, unreadMsgs,
-        { data: nextAp }, pendingAp, { data: prof }] = await Promise.all([
+        { data: nextAp }, pendingAp, { data: prof }, reviews] = await Promise.all([
         // mismo criterio que la pestaña Entreno: el activo y, si no hay, el más reciente
         sb.from("programs").select(PLAN_SELECT).eq("client_id", uid)
           .order("is_active", { ascending: false })
@@ -95,7 +100,9 @@ export default function Inicio() {
           .order("starts_at").limit(1).maybeSingle(),
         pendingTotal(sb, uid, false),
         sb.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
+        loadReviews(sb, uid), // su propia fila (null si falta la 0023: sin aviso)
       ]);
+      setReview(reviews?.[0] ? statusOf(reviews[0]) : null);
       const doneSet = new Set((hl || []).map((x) => x.habit_id));
       setHabits(((hb || []) as { id: string; title: string }[]).map((h) => ({ ...h, done: doneSet.has(h.id) })));
       setFullName(prof?.full_name || u.user?.email?.split("@")[0] || "");
@@ -157,6 +164,7 @@ export default function Inicio() {
           habits, checkinSent: false, unread: 0, nextAppt: null, pendingAppt: 0,
           lastWeight: demo.progress.weightNow,
           todayGroups: demo.exercises.map((e) => e.muscle),
+          review: statusOf(demoReviews()[0]),
         }}
       />
     );
@@ -189,7 +197,7 @@ export default function Inicio() {
           ? "Tu entrenadora te lo asignará pronto"
           : scheduled ? `${programTitle} · ${logsText}` : logsText,
         cta: !programTitle ? null : dayTotal > 0 && dayDone === dayTotal ? "Ver entreno" : logsToday > 0 ? "Continuar" : "Empezar",
-        habits, checkinSent, unread, nextAppt, pendingAppt, lastWeight, todayGroups,
+        habits, checkinSent, unread, nextAppt, pendingAppt, lastWeight, todayGroups, review,
       }}
     />
   );
@@ -219,6 +227,9 @@ function TodayView({ data: d, onToggle }: { data: Today; onToggle: (h: Habit) =>
 
       {/* ---------- Instalar la app (solo móvil sin instalar; nunca con la bienvenida, que es otra ruta) ---------- */}
       <InstallCard />
+
+      {/* ---------- Revisión periódica: solo si le toca ---------- */}
+      <ReviewCard status={d.review} />
 
       {/* ---------- Héroe: anillo + sesión de hoy ---------- */}
       <section className="flex items-center gap-5" aria-label="Tu día">

@@ -4,6 +4,7 @@
 import type { Measurement } from "@/lib/measurements";
 import type { Recipe, RecipeCategory } from "@/lib/recipes";
 import type { PlanSummary } from "@/lib/mealPlans";
+import type { ReviewRow } from "@/lib/reviews";
 import { toDay, type LoadLog } from "@/lib/progress";
 
 export const demo = {
@@ -193,5 +194,20 @@ export function demoMealPlans(): PlanSummary[] {
       kcal_target: 1500, weeks: 2, is_active: false, created_at: "2026-11-02T10:00:00Z" },
     { id: "demo", title: "Plan de ejemplo", client_id: "demo-client", goal: "mantenimiento",
       kcal_target: 1910, weeks: 1, is_active: true, created_at: "2026-11-20T10:00:00Z" },
+  ];
+}
+
+/**
+ * Revisiones de demo (0023): Laura al día (su última medición de demo es
+ * de hace 2 días, cada 14), Marta con 3 días de retraso y Sofía sin
+ * medidas iniciales (alta hace 2 días). Laura es la clienta de la demo.
+ */
+export function demoReviews(): ReviewRow[] {
+  const ago = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString(); };
+  const last = demoMeasurements().at(-1)!.measured_at;
+  return [
+    { client_id: "demo-client", full_name: "Laura", review_every_days: 14, last_review: last, created_at: ago(200) },
+    { client_id: "demo-c2", full_name: "Marta", review_every_days: 14, last_review: daysAgo(17), created_at: ago(90) },
+    { client_id: "demo-c3", full_name: "Sofía", review_every_days: 7, last_review: null, created_at: ago(2) },
   ];
 }

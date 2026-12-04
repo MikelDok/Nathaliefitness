@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, Eye, NotebookPen, Ruler } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requireAuth } from "@/lib/config";
 import { localDay } from "@/lib/dates";
-import { demo, demoMeasurements, demoLoadLogs } from "@/lib/demo-data";
+import { demo, demoMeasurements, demoLoadLogs, demoReviews } from "@/lib/demo-data";
+import { ReviewLine } from "@/components/Review";
+import { loadReviews, statusOf, type ReviewStatus } from "@/lib/reviews";
 import TrendPanel from "@/components/progress/TrendPanel";
 import MeasurePanel from "@/components/progress/MeasurePanel";
 import LoadsPanel from "@/components/progress/LoadsPanel";
@@ -39,6 +41,8 @@ export default function Progreso() {
   const [msg, setMsg] = useState<string | null>(null);
   const [photoMsg, setPhotoMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(requireAuth);
+  const [review, setReview] = useState<ReviewStatus | null>(null);
+  const formRef = useRef<HTMLElement>(null);
 
   const setField = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -49,7 +53,7 @@ export default function Progreso() {
     const uid = u.user?.id;
     if (!uid) { setLoading(false); return; }
 
-    const [{ data: ms }, { data: ph }, { data: logs }] = await Promise.all([
+    const [{ data: ms }, { data: ph }, { data: logs }, reviews] = await Promise.all([
       sb.from("measurements").select(SELECT)
         .eq("client_id", uid).order("measured_at"),
       sb.from("progress_photos").select("id,taken_at,angle,storage_path,shared_with_coach")
@@ -57,7 +61,9 @@ export default function Progreso() {
       sb.from("exercise_logs")
         .select("performed_at, sets, program_exercises(exercises(name))")
         .eq("client_id", uid),
+      loadReviews(sb, uid),
     ]);
+    setReview(reviews?.[0] ? statusOf(reviews[0]) : null);
 
     const rows = (ms as unknown as Measurement[]) || [];
     setMeasurements(rows);
@@ -93,6 +99,14 @@ export default function Progreso() {
   }
 
   useEffect(() => { if (requireAuth) load(); /* eslint-disable-next-line */ }, []);
+
+  // Desde el aviso de Inicio (/progreso#medicion): al terminar de cargar,
+  // baja al formulario y pone el foco en el peso.
+  useEffect(() => {
+    if (loading || window.location.hash !== "#medicion" || !formRef.current) return;
+    formRef.current.scrollIntoView({ block: "start" });
+    formRef.current.querySelector("input")?.focus({ preventScroll: true });
+  }, [loading]);
 
   async function saveMeasurement() {
     setMsg(null);
@@ -155,7 +169,10 @@ export default function Progreso() {
     const dm = demoMeasurements();
     return (
       <main className="space-y-7">
-        <PageHeader eyebrow="Mi recorrido" title="Progreso" />
+        <div className="space-y-2">
+          <PageHeader eyebrow="Mi recorrido" title="Progreso" />
+          <ReviewLine status={statusOf(demoReviews()[0])} />
+        </div>
         <section className="card">
           <div className="flex items-baseline justify-between">
             <p className="eyebrow">Peso</p>
@@ -191,9 +208,12 @@ export default function Progreso() {
 
   return (
     <main className="space-y-7">
-      <PageHeader eyebrow="Mi recorrido" title="Progreso" />
+      <div className="space-y-2">
+        <PageHeader eyebrow="Mi recorrido" title="Progreso" />
+        <ReviewLine status={review} />
+      </div>
 
-      <section className="card">
+      <section id="medicion" ref={formRef} className="card scroll-mt-[calc(env(safe-area-inset-top)+1rem)]">
         <div className="flex items-baseline justify-between">
           <p className="eyebrow">Peso</p>
           {diff != null && diff !== 0 && (
