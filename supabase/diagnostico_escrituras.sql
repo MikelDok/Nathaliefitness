@@ -375,6 +375,30 @@ begin
       's', jsonb_build_array(
         format($q$update meal_plans set is_active = true where title = %L$q$, M)));
 
+    -- ---------- Revisiones periódicas (0023) ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Revisiones: la coach cambia la frecuencia de su clienta (RPC)', 's', jsonb_build_array(
+      format($q$select public.set_review_frequency(%L, 21)$q$, cl),
+      format($q$select 1 from profiles where id = %L and review_every_days = 21$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Revisiones: la coach ve las revisiones de sus clientas', 's', jsonb_build_array(
+      format($q$select 1 from public.review_overview() where client_id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Revisiones: NO acepta una frecuencia fuera de 7/14/21/28', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.set_review_frequency(%L, 10)$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Revisiones: la clienta lee su frecuencia y su revisión', 's', jsonb_build_array(
+      format($q$select review_every_days from profiles where id = %L$q$, cl),
+      format($q$select 1 from public.review_overview() where client_id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Revisiones: la clienta NO cambia su frecuencia (update directo)', 'neg', true, 's', jsonb_build_array(
+      format($q$update profiles set review_every_days = 28 where id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Revisiones: la clienta NO cambia su frecuencia (RPC)', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.set_review_frequency(%L, 28)$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Revisiones: la clienta solo ve su propia fila de revisiones', 'neg', true, 's', jsonb_build_array(
+      format($q$select 1 from public.review_overview() where client_id <> %L$q$, cl)));
+
     -- lectura (0022): la clienta solo lee su plan ACTIVO y sus comidas
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Planes: la clienta lee su plan activo y sus comidas',
       'prep', jsonb_build_array(
