@@ -474,7 +474,10 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - Mejoras 1–4 hechas (commit inicial): pantallas conectadas a Supabase, panel
   de la coach, check-in, fotos, nutrición y diario, hábitos, progreso ampliado
   con Excel e informe, chat y agenda.
-- Next actualizado a 16.4.6 (avisos de seguridad de npm audit, diciembre 2026).
+- Dependencias revisadas con `npm audit` (diciembre 2026): Next 16.3.4 →
+  **16.4.6** (versión fija exacta; cerraba 1 aviso crítico con 17 avisos
+  de Next) y `source-map-js` 1.2.1 → 1.3.0 (indirecta, solo al compilar).
+  `npm audit` queda en **0 vulnerabilidades**. Sin cambios de código.
 - Recuperación de contraseña (`/recuperar` → `/nueva-contrasena`) y cambio de
   contraseña desde Perfil.
 - Página `/privacidad` (texto piloto con marcadores `[NOMBRE COMPLETO / CONTACTO]`
@@ -565,7 +568,8 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   especial). Consentimiento explícito y revisión por alguien de protección de
   datos antes del lanzamiento; confirmar que la región del proyecto Supabase
   es UE (`eu-west-1`, Irlanda), como dice `/privacidad`.
-- `npm audit` muestra avisos en dependencias, pendientes de revisar.
+- `npm audit`: en 0 desde diciembre 2026. Revisarlo de vez en cuando y,
+  si Next pide subir de versión, leer antes `node_modules/next/dist/docs/`.
 - **Diario (`diario/`, oculto)**: `food_diary.kcal` sigue siendo `int` (0006) y
   las macros escritas a mano se leen con `+valor`, así que un decimal o una
   coma fallan como fallaban los planes antes de la 0018. Si se recupera el
