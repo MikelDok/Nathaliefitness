@@ -54,10 +54,199 @@ export function formatItem(i: Item, persons: number): string {
   return `${fmtNum(qty, 2)} ${unit === "x" ? "×" : unit} · ${i.name}`;
 }
 
-/** Texto plano para pegar en WhatsApp o en una nota. */
+/**
+ * Texto plano para pegar en WhatsApp o en una nota, agrupado por
+ * categorías (cabecera en negrita de WhatsApp: *Frutas y verduras*).
+ */
 export function toPlainText(items: Item[], persons: number, title: string, subtitle: string): string {
-  const lines = items.map((i) => `• ${formatItem(i, persons).replace(" · ", " ")}`);
-  return [`🛒 Lista de la compra — ${title}`, subtitle, "", ...lines].join("\n");
+  const blocks = groupByCategory(items).flatMap((g) => [
+    "",
+    `*${g.category}*`,
+    ...g.items.map((i) => `• ${formatItem(i, persons).replace(" · ", " ")}`),
+  ]);
+  return [`🛒 Lista de la compra — ${title}`, subtitle, ...blocks].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Categorías del súper (sin IA: diccionario fijo de palabras clave)
+// ---------------------------------------------------------------------------
+
+/** Categorías en el orden en que se recorre el súper. */
+export const CATEGORIES = [
+  "Frutas y verduras",
+  "Carne y pescado",
+  "Huevos y lácteos",
+  "Pan, cereales y legumbres",
+  "Despensa",
+  "Congelados",
+  "Bebidas",
+  "Otros",
+] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+/**
+ * Palabras clave por categoría. Si un ingrediente cae en "Otros", añade
+ * aquí la palabra (en singular o plural, con o sin tildes: da igual).
+ * Puede ser una expresión de varias palabras ("tomate frito"): gana la
+ * expresión más larga que aparezca en el ingrediente, así "tomate frito"
+ * va a Despensa aunque "tomate" sea de Frutas y verduras. Se comparan
+ * palabras enteras: "pan" no atrapa "panceta".
+ */
+export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
+  "Frutas y verduras": [
+    // frutas
+    "fruta", "manzana", "pera", "platano", "banana", "naranja", "mandarina", "limon", "lima",
+    "fresa", "fresón", "frutos rojos", "frutos del bosque", "arandano", "frambuesa", "mora",
+    "kiwi", "piña", "melon", "sandia", "uva", "melocoton", "nectarina", "paraguayo",
+    "albaricoque", "ciruela", "mango", "papaya", "granada", "higo", "cereza", "caqui", "pomelo",
+    "aguacate", "datil",
+    // verduras y hortalizas
+    "verdura", "verduras salteadas", "hortaliza", "ensalada", "tomate", "tomate cherry",
+    "lechuga", "canonigo", "rucula", "espinaca", "brotes", "mezclum", "kale", "brocoli",
+    "coliflor", "calabacin", "berenjena", "pimiento", "cebolla", "cebolleta", "ajo", "puerro",
+    "zanahoria", "pepino", "apio", "champiñon", "seta", "calabaza", "esparrago",
+    "judia verde", "alcachofa", "col", "repollo", "lombarda", "coles de bruselas", "remolacha",
+    "rabano", "patata", "boniato", "batata", "jengibre", "perejil", "cilantro",
+    "albahaca fresca", "hierbabuena", "menta",
+  ],
+  "Carne y pescado": [
+    // carne
+    "carne", "pollo", "pechuga", "contramuslo", "muslo", "alita", "pavo", "fiambre de pavo",
+    "ternera", "buey", "vacuno", "carne picada", "hamburguesa", "cerdo", "lomo", "solomillo",
+    "secreto", "costilla", "conejo", "cordero", "jamon", "jamon serrano", "jamon cocido",
+    "jamon york", "panceta", "bacon", "beicon", "chorizo", "salchicha", "cecina",
+    // pescado y marisco
+    "pescado", "pescado blanco", "merluza", "bacalao", "salmon", "salmon ahumado", "atun",
+    "bonito", "dorada", "lubina", "sardina", "boqueron", "caballa", "trucha", "rape",
+    "lenguado", "gallo", "emperador", "pez espada", "gamba", "langostino", "mejillon",
+    "calamar", "sepia", "pulpo", "almeja", "surimi", "marisco",
+  ],
+  "Huevos y lácteos": [
+    "huevo", "clara", "claras de huevo", "yema", "yogur", "yogur griego", "yogur natural",
+    "skyr", "kefir", "queso", "queso fresco", "queso fresco batido", "queso batido",
+    "requeson", "cottage", "mozzarella", "havarti", "feta", "parmesano", "queso rallado",
+    "queso light", "leche", "leche desnatada", "leche semidesnatada", "mantequilla", "nata",
+    "cuajada", "bebida vegetal", "bebida de soja", "bebida de avena", "bebida de almendra",
+    "bebida de arroz", "leche de soja", "leche de avena", "leche de almendra", "tofu",
+  ],
+  "Pan, cereales y legumbres": [
+    "pan", "pan integral", "pan de molde", "pan de centeno", "pan wasa", "wasa", "panecillo",
+    "biscote", "tostada", "picos", "tortita de arroz", "tortita de maiz", "tortilla de trigo",
+    "wrap", "avena", "copos de avena", "harina de avena", "salvado", "harina", "arroz",
+    "arroz integral", "arroz basmati", "crema de arroz", "quinoa", "cuscus", "bulgur", "pasta",
+    "macarron", "espagueti", "fideo", "tallarin", "cereales", "muesli", "granola",
+    "legumbre", "lenteja", "garbanzo", "alubia", "judia blanca", "judia pinta", "frijol",
+    "soja texturizada", "guisante",
+  ],
+  "Despensa": [
+    // aceites, vinagres y salsas
+    "aceite", "aceite de oliva", "aove", "vinagre", "salsa", "salsa de soja", "tomate frito",
+    "tomate triturado", "tomate natural triturado", "mostaza", "ketchup", "mayonesa", "caldo",
+    // especias y condimentos
+    "sal", "pimienta", "especias", "oregano", "comino", "pimenton", "canela", "curry",
+    "curcuma", "ajo en polvo", "cebolla en polvo", "nuez moscada", "levadura", "bicarbonato",
+    // dulces y endulzantes
+    "miel", "azucar", "edulcorante", "stevia", "eritritol", "sirope", "cacao", "cacao puro",
+    "chocolate", "chocolate negro", "mermelada",
+    // frutos secos y semillas
+    "frutos secos", "nuez", "nueces", "almendra", "anacardo", "cacahuete", "pistacho",
+    "avellana", "crema de cacahuete", "mantequilla de cacahuete", "crema de almendra",
+    "semillas", "chia", "lino", "sesamo", "pipas", "coco rallado",
+    // conservas
+    "conserva", "lata", "bote", "aceituna", "alcaparra", "pepinillo", "encurtido",
+    "atun al natural", "atun en aceite", "atun claro", "leche de coco", "maiz dulce",
+    "pimiento del piquillo",
+    // suplementos
+    "proteina", "proteina en polvo", "whey", "creatina",
+  ],
+  "Congelados": [
+    "congelado", "congelada", "ultracongelado", "helado", "hielo",
+  ],
+  "Bebidas": [
+    "agua", "agua con gas", "cafe", "infusion", "te verde", "te negro", "te rojo", "zumo",
+    "refresco", "refresco zero", "bebida isotonica", "kombucha", "cerveza", "cerveza sin alcohol",
+    "vino",
+  ],
+};
+
+/** Si aparece una de estas palabras, lo fresco (fruta, verdura, carne, pescado) va a Despensa: "atún en lata", "tomate frito". */
+const PRESERVED = ["lata", "conserva", "bote", "tarro", "frito", "frita", "enlatado", "enlatada"];
+/** Si aparece una de estas, va a Congelados: "guisantes congelados". */
+const FROZEN = ["congelado", "congelada", "ultracongelado", "ultracongelada"];
+
+/** Minúsculas, sin tildes ni signos, y cada palabra en "singular simple". */
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // tildes (la ñ pasa a n)
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .map(singular);
+}
+
+/**
+ * Plural simple: quita la "s" final y luego una "e" final, en las dos
+ * partes (palabra clave e ingrediente), así tomate/tomates → "tomat",
+ * limón/limones → "limon", huevo/huevos → "huevo". Palabras de 3 letras o
+ * menos ("sal", "col", "de") no se tocan.
+ */
+function singular(w: string): string {
+  if (w.length <= 3) return w;
+  let s = w.endsWith("s") ? w.slice(0, -1) : w;
+  if (s.length > 3 && s.endsWith("e")) s = s.slice(0, -1);
+  return s;
+}
+
+/** Diccionario preparado: palabras de cada expresión, la más larga primero. */
+const RULES: { cat: Category; words: string[] }[] = Object.entries(CATEGORY_KEYWORDS)
+  .flatMap(([cat, list]) => list.map((k) => ({ cat: cat as Category, words: words(k) })))
+  .sort((a, b) => b.words.length - a.words.length);
+const PRESERVED_W = new Set(PRESERVED.map(singular));
+const FROZEN_W = new Set(FROZEN.map(singular));
+
+/** Posición de la secuencia `needle` dentro de `hay` (palabras enteras) o -1. */
+function indexOfWords(hay: string[], needle: string[]): number {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/**
+ * Categoría del súper de un ingrediente ("pechuga de pollo" → Carne y
+ * pescado). Gana la palabra clave más larga; a igualdad, la que sale
+ * antes en el nombre ("yogur con proteína" → lácteos). Congelado manda
+ * sobre todo; lata/conserva/frito pasan lo fresco a Despensa. Sin
+ * coincidencias, "Otros".
+ */
+export function categorizeItem(name: string): Category {
+  const w = words(name);
+  if (w.some((x) => FROZEN_W.has(x))) return "Congelados";
+  let best: { cat: Category; len: number; pos: number } | null = null;
+  for (const r of RULES) {
+    if (best && r.words.length < best.len) break; // ya no puede ganar
+    const pos = indexOfWords(w, r.words);
+    if (pos < 0) continue;
+    if (!best || pos < best.pos) best = { cat: r.cat, len: r.words.length, pos };
+  }
+  if (!best) return "Otros";
+  if ((best.cat === "Frutas y verduras" || best.cat === "Carne y pescado") && w.some((x) => PRESERVED_W.has(x)))
+    return "Despensa";
+  return best.cat;
+}
+
+/** Agrupa por categoría, en el orden del súper, solo las que tienen algo; dentro, orden alfabético. */
+export function groupByCategory<T extends { name: string }>(items: T[]): { category: Category; items: T[] }[] {
+  const by = new Map<Category, T[]>();
+  for (const it of items) {
+    const c = categorizeItem(it.name);
+    by.set(c, [...(by.get(c) || []), it]);
+  }
+  return CATEGORIES.filter((c) => by.has(c)).map((c) => ({
+    category: c,
+    items: by.get(c)!.sort((a, b) => a.name.localeCompare(b.name, "es")),
+  }));
 }
 
 /** "días 1-7", "días 1, 3 y 5", "día 2". */
