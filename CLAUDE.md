@@ -540,8 +540,11 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   1 clienta con plan, 1 con plan activo después del backfill, 0 plantillas
   activas y 0 clientas con más de un activo; diagnóstico de escrituras
   todo OK (pruebas "Planes:" y negativas de la clienta).
-- RLS: la clienta solo lee su plan de comidas activo (0022, **pendiente
-  de aplicar** en producción).
+- RLS: la clienta solo lee su plan de comidas activo (0022 **aplicada**
+  en producción, diciembre 2026): las 4 policies de `meal_plans` y
+  `meals` comprobadas (las de la clienta con `is_active`, las de la coach
+  sin cambios) y diagnóstico todo OK, también "lee su plan activo y sus
+  comidas" y "NO lee un plan en preparación" (bloqueado, 0 filas).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
