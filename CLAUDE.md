@@ -15,7 +15,7 @@ Todo el producto (textos, comentarios, commits) va **en español**, con trato
 en femenino a la clienta ("tu entrenadora", "estás lista"…).
 
 ## Stack
-- **Next.js 16.3.4** (App Router, Turbopack). Lee `AGENTS.md`: esta versión
+- **Next.js 16.4.6** (App Router, Turbopack). Lee `AGENTS.md`: esta versión
   tiene cambios respecto a lo conocido; consulta `node_modules/next/dist/docs/`.
 - **React 19.2.8**, **TypeScript 5**, **Tailwind CSS 4** (tokens en
   `src/app/globals.css`: `bg`, `surface`, `raised`, `line`, `ink`, `muted`,
@@ -474,7 +474,7 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - Mejoras 1–4 hechas (commit inicial): pantallas conectadas a Supabase, panel
   de la coach, check-in, fotos, nutrición y diario, hábitos, progreso ampliado
   con Excel e informe, chat y agenda.
-- Next actualizado a 16.3.4 (parche de seguridad).
+- Next actualizado a 16.4.6 (avisos de seguridad de npm audit, diciembre 2026).
 - Recuperación de contraseña (`/recuperar` → `/nueva-contrasena`) y cambio de
   contraseña desde Perfil.
 - Página `/privacidad` (texto piloto con marcadores `[NOMBRE COMPLETO / CONTACTO]`
