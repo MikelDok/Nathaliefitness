@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users } from "lucide-react";
 import { Avatar, EmptyState, ICON, PageHeader } from "@/components/ui";
+import ReviewsPending from "@/components/ReviewsPending";
 import { getSupabase } from "@/lib/supabase";
 import { parseLocalDay } from "@/lib/dates";
 import { unreadByThread } from "@/lib/chat";
@@ -209,6 +210,9 @@ export default function CoachDashboard() {
 
         {/* ---------- Columna lateral: lo que pide atención ---------- */}
         <div className="space-y-8">
+          {/* revisiones: se carga sola; no sale si no hay ninguna pendiente */}
+          <ReviewsPending />
+
           {!loading && atRisk.length > 0 && (
             <section>
               <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2 text-danger">

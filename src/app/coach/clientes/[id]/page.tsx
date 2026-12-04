@@ -10,6 +10,7 @@ import { Avatar, ICON } from "@/components/ui";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import ClientNutrition from "@/components/ClientNutrition";
+import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
 import { addDays, localDay, parseLocalDay } from "@/lib/dates";
 import {
@@ -305,6 +306,9 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
       {msg && <p className="rounded-xl bg-danger/15 p-3 text-xs text-danger">{msg}</p>}
 
       {/* ---------- Progreso ---------- */}
+      {/* ---------- Revisiones periódicas: frecuencia, última y próxima ---------- */}
+      <ClientReview clientId={id} />
+
       <section className="space-y-4">
         <p className="eyebrow border-b border-line pb-2">Progreso</p>
         {measurements.length === 0 ? (
