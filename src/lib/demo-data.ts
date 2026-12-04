@@ -69,7 +69,7 @@ export const demo = {
       { slot: "Almuerzo", name: "Arroz blanco, contramuslo y verduras", kcal: 734, protein: 33,
         ingredients: ["70 g arroz blanco", "150 g contramuslo de pollo", "200 g verduras salteadas"], instructions: null, photo_url: null },
       { slot: "Snack", name: "Queso fresco batido, fruta y frutos secos", kcal: 486, protein: 34,
-        ingredients: null, instructions: null, photo_url: null },
+        ingredients: ["150 g queso fresco batido", "1 plátano", "20 g nueces"], instructions: null, photo_url: null },
       { slot: "Cena", name: "Ensalada de lentejas, remolacha, atún y feta", kcal: 486, protein: 34,
         ingredients: ["200 g lentejas cocidas", "100 g remolacha cocida", "1 lata de atún al natural", "30 g queso feta"],
         instructions: null, photo_url: "/demo/plato-ensalada.svg" },

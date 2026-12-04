@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
-import { aggregate, formatItem } from "@/lib/shopping";
+import { aggregate, formatItem, groupByCategory } from "@/lib/shopping";
+import { demo } from "@/lib/demo-data";
 import { currentWeek } from "@/lib/meals";
 import { CheckDot, EmptyState, PageHeader, chip } from "@/components/ui";
 
@@ -20,9 +21,13 @@ export default function Compra() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!requireAuth) { setLoading(false); return; }
-    const sb = getSupabase();
-    if (!sb) { setLoading(false); return; }
+    const sb = requireAuth ? getSupabase() : null;
+    if (!sb) {
+      // demo: las comidas del día de ejemplo como semana 1, día 1
+      const list = demo.mealDay.meals.map((m) => ({ week: 1, day: demo.mealDay.day, ingredients: m.ingredients }));
+      setMeals(list); setDays(new Set([demo.mealDay.day])); setLoading(false);
+      return;
+    }
     (async () => {
       const { data: u } = await sb.auth.getUser();
       const uid = u.user?.id;
@@ -51,6 +56,7 @@ export default function Compra() {
 
   const pending = items.filter((i) => !bought.has(i.key));
   const done = items.filter((i) => bought.has(i.key));
+  const groups = groupByCategory(pending); // por categoría del súper, en su orden
   const fmt = (i: (typeof items)[number]) => formatItem(i, persons);
 
   /** Al cambiar de semana se seleccionan todos sus días y se reinicia lo marcado. */
@@ -123,17 +129,24 @@ export default function Compra() {
                 {items.length === 0 ? "Selecciona al menos un día." : "¡Todo comprado!"}
               </p>
             ) : (
-              <ul className="divide-y divide-line">
-                {pending.map((i) => (
-                  <li key={i.key}>
-                    <button onClick={() => toggleItem(i.key)}
-                      className="flex w-full items-center gap-3 py-3 text-left">
-                      <CheckDot on={false} />
-                      <span className="text-sm">{fmt(i)}</span>
-                    </button>
-                  </li>
+              <div className="space-y-5 pt-3">
+                {groups.map((g) => (
+                  <div key={g.category}>
+                    <p className="text-xs font-medium text-muted">{g.category}</p>
+                    <ul className="divide-y divide-line">
+                      {g.items.map((i) => (
+                        <li key={i.key}>
+                          <button onClick={() => toggleItem(i.key)}
+                            className="flex w-full items-center gap-3 py-3 text-left">
+                            <CheckDot on={false} />
+                            <span className="text-sm">{fmt(i)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
 

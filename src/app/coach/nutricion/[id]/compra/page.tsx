@@ -5,7 +5,8 @@ import { AlertTriangle, ClipboardCopy, Printer, ShoppingCart } from "lucide-reac
 import { EmptyState, PageHeader, chip as chipClass } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { currentWeek } from "@/lib/meals";
-import { aggregate, describeDays, formatItem, toPlainText } from "@/lib/shopping";
+import { aggregate, describeDays, formatItem, groupByCategory, toPlainText } from "@/lib/shopping";
+import { demo } from "@/lib/demo-data";
 
 type Plan = { id: string; title: string; client_id: string | null; weeks: number; starts_on: string | null };
 type Meal = { week: number; day: number; slot: string; name: string; ingredients: string[] | null };
@@ -27,7 +28,16 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
 
   useEffect(() => {
     const sb = getSupabase();
-    if (!sb) { setLoading(false); return; }
+    if (!sb) {
+      // demo: el plan de ejemplo con las comidas del día de ejemplo
+      if (id === "demo") {
+        setPlan({ id, title: "Plan de ejemplo", client_id: "demo-client", weeks: 1, starts_on: null });
+        setClientName("Laura");
+        setMeals(demo.mealDay.meals.map((m) => ({ week: 1, day: demo.mealDay.day, slot: m.slot, name: m.name, ingredients: m.ingredients })));
+      }
+      setLoading(false);
+      return;
+    }
     (async () => {
       const [{ data: p }, { data: ms }] = await Promise.all([
         sb.from("meal_plans").select("id,title,client_id,weeks,starts_on").eq("id", id).maybeSingle(),
@@ -52,6 +62,7 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
     [meals, weeks, days],
   );
   const items = useMemo(() => aggregate(selected, persons), [selected, persons]);
+  const groups = useMemo(() => groupByCategory(items), [items]); // por categoría del súper
   const noIngredients = selected.filter((m) => !(m.ingredients || []).some((l) => l.trim()));
 
   const weekList = [...weeks].sort((a, b) => a - b);
@@ -159,11 +170,18 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
                 : "Las comidas elegidas no tienen ingredientes."}
             </EmptyState>
           ) : (
-            <ul className="divide-y divide-line sm:columns-2 sm:gap-6 sm:divide-y-0">
-              {items.map((i) => (
-                <li key={i.key} className="break-inside-avoid py-2.5 text-sm sm:border-b sm:border-line">{formatItem(i, persons)}</li>
+            <div className="mt-3 space-y-5 sm:columns-2 sm:gap-6">
+              {groups.map((g) => (
+                <div key={g.category} className="break-inside-avoid sm:mb-5">
+                  <p className="text-xs font-medium text-muted">{g.category}</p>
+                  <ul className="divide-y divide-line">
+                    {g.items.map((i) => (
+                      <li key={i.key} className="py-2.5 text-sm">{formatItem(i, persons)}</li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </section>
         </div>
@@ -177,14 +195,21 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
           <p className="mt-1">{plan.title}{clientName ? ` · ${clientName}` : ""}</p>
           <p className="mt-1 text-xs text-[#666666]">{subtitleCap}</p>
         </header>
-        <ul className="mt-4 columns-2 gap-8 text-sm">
-          {items.map((i) => (
-            <li key={i.key} className="flex break-inside-avoid items-start gap-2 border-b border-[#eeeeee] py-1.5">
-              <span aria-hidden className="mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-[#999999]" />
-              {formatItem(i, persons)}
-            </li>
+        <div className="mt-4 columns-2 gap-8 text-sm">
+          {groups.map((g) => (
+            <section key={g.category} className="mb-4 break-inside-avoid">
+              <h2 className="border-b border-[#999999] pb-0.5 text-xs font-bold uppercase tracking-wide text-[#444444]">{g.category}</h2>
+              <ul>
+                {g.items.map((i) => (
+                  <li key={i.key} className="flex items-start gap-2 border-b border-[#eeeeee] py-1.5">
+                    <span aria-hidden className="mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-[#999999]" />
+                    {formatItem(i, persons)}
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
         <footer className="mt-6 border-t border-[#dddddd] pt-2 text-[10px] text-[#999999]">
           NEA FITNESS · {new Date().toLocaleDateString("es-ES")}
         </footer>
