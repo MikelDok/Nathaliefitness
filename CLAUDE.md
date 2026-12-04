@@ -124,8 +124,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
 - Despliegue: **Vercel**, se redespliega solo con cada push a `main` en
   GitHub (`MikelDok/Nathaliefitness`).
 - Sin tests ni ESLint configurados. Verificación: `npm run build` + probar en
-  `npm run dev`. Única prueba en script: `node scripts/probar-categorias.mjs`
-  (categorías de la lista de la compra).
+  `npm run dev`. Pruebas en script: `node scripts/probar-categorias.mjs`
+  (categorías de la lista de la compra) y `node scripts/probar-revisiones.mjs`
+  (fechas de las revisiones).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -293,6 +294,34 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   columna en `profiles`: los permisos de columna son por rol de Postgres y
   coach y clienta comparten `authenticated`, así que una columna en su propia
   fila sería legible por la clienta.
+- **Revisiones periódicas** (0023, lógica en `src/lib/reviews.ts`):
+  pesaje, medidas y fotos cada `profiles.review_every_days` días (7, 14,
+  21 o 28; 14 por defecto). Reglas:
+  - cuenta como hecha cuando la clienta guarda una medición con **algún
+    valor** (peso o cualquier medida; una fila solo con nota no cuenta).
+    Las fotos se recuerdan en el aviso, pero no son obligatorias;
+  - próxima = última medición + frecuencia; le toca si hoy ≥ próxima.
+    Sin ninguna medición le toca desde el primer día ("Registra tus
+    medidas iniciales") y el retraso se cuenta desde su alta;
+  - fechas en días locales (`reviewStatus`, `daysBetween` con
+    `src/lib/dates`); el servidor no calcula fechas (su `current_date` es
+    UTC). Prueba: `node scripts/probar-revisiones.mjs` (hoy justo, ayer,
+    cambio de mes y de año, bisiesto, cambio de hora, primera vez);
+  - **permisos**: la clienta lee su frecuencia pero no la cambia (la
+    columna NO está en el `grant update (...)` de `profiles`; no añadirla:
+    coach y clienta comparten el rol `authenticated`). La coach la cambia
+    solo con la RPC `set_review_frequency(clienta, días)` (security
+    definer: comprueba `is_coach`, `is_coach_of` y el valor);
+  - `review_overview()` (security invoker, con la RLS de quien llama): una
+    fila por clienta con frecuencia, última revisión y alta. La clienta
+    solo ve la suya; la coach, las de sus clientas.
+  Pantallas: tarjeta en Inicio solo si le toca (`ReviewCard`, lleva a
+  `/progreso#medicion`, que baja al formulario y enfoca el peso); en
+  Progreso una línea "Próxima revisión: miércoles 16 dic" (`ReviewLine`).
+  Panel: bloque Revisiones en la ficha (`ClientReview`: frecuencia,
+  última y próxima) y "Revisiones pendientes" en el Resumen
+  (`ReviewsPending`, de más retraso a menos; sin ninguna, no sale). Sin
+  la 0023 aplicada no sale ningún aviso. Notificaciones push: pendiente.
 - Agua: `water_logs` (una fila por clienta y día, `ml`); objetivo en
   `profiles.water_goal_ml` (2000 por defecto).
 - Ejercicios ocultos: `program_exercises.hidden`. Es presentación, no
@@ -466,7 +495,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0022 | La clienta solo lee su plan de comidas activo y sus comidas (policies "client reads own meal_plan" y "client reads own meals") |
 
-**La siguiente es `0023_…`.**
+| 0023 | Revisiones periódicas: `profiles.review_every_days` (7/14/21/28, 14 por defecto; sin grant de update), RPC `set_review_frequency` (solo su coach) y `review_overview()` (security invoker) |
+
+**La siguiente es `0024_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -569,6 +600,9 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
   `meals` comprobadas (las de la clienta con `is_active`, las de la coach
   sin cambios) y diagnóstico todo OK, también "lee su plan activo y sus
   comidas" y "NO lee un plan en preparación" (bloqueado, 0 filas).
+- Revisiones periódicas: aviso en Inicio, próxima fecha en Progreso,
+  frecuencia en la ficha y "Revisiones pendientes" en el Resumen (0023,
+  **pendiente de aplicar** en producción).
 
 ## Pendientes conocidos
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
