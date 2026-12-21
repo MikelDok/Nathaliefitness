@@ -39,11 +39,14 @@ declare
   tablas constant text[] := array[
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
-    'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes'];
+    'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
+    'push_subscriptions'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
   r jsonb; s text; c int; code text; msg text;
+  ep_cl constant text := 'https://push.example.invalid/' || M || '-clienta';   -- endpoints ficticios
+  ep_co constant text := 'https://push.example.invalid/' || M || '-coach';
   antes jsonb := '{}'; despues jsonb := '{}'; tb text; h text; cambiadas text[] := '{}';
   restos int;
 begin
@@ -82,6 +85,18 @@ begin
   insert into diag (quien, prueba, resultado, mensaje)
   select '-', 'Triggers en messages', 'INFO', coalesce(string_agg(tgname, ', '), 'ninguno')
   from pg_trigger where tgrelid = 'public.messages'::regclass and not tgisinternal;
+
+  -- avisos push (0024): trigger, pg_net y secretos de Vault (solo si existen, nunca su valor)
+  insert into diag (quien, prueba, resultado, mensaje)
+  select '-', 'Push: configuración',
+    case when trg and net and secretos = 2 then 'OK' when trg and net then 'AVISO' else 'FALLA' end,
+    format('trigger messages_push=%s, pg_net=%s, secretos en Vault=%s de 2%s', trg, net, secretos,
+           case when secretos < 2 then ' (sin ellos el chat funciona, pero no envía avisos)' else '' end)
+  from (select
+      exists (select 1 from pg_trigger where tgrelid = 'public.messages'::regclass and tgname = 'messages_push') as trg,
+      exists (select 1 from pg_extension where extname = 'pg_net') as net,
+      (select count(*) from vault.decrypted_secrets
+        where name in ('push_webhook_url', 'push_webhook_secret') and coalesce(decrypted_secret, '') <> '') as secretos) x;
 
   -- ejercicio del programa de la clienta (el activo primero)
   select pe2.id into pe from program_exercises pe2 join programs p on p.id = pe2.program_id
@@ -202,6 +217,76 @@ begin
         format($q$insert into messages (client_id, sender_id, kind, body) values (%L, %L, 'text', %L)$q$, cl, cl, M)),
       's', jsonb_build_array(
         format($q$update messages set read_at = now() where client_id = %L and sender_id = %L and body = %L$q$, cl, cl, M)));
+
+    -- ---------- Avisos push (0024) ----------
+    -- Los mensajes de estas pruebas encolan el aviso con pg_net, pero pg_net
+    -- solo envía tras el commit: al deshacerse la prueba, no sale nada.
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Chat: el mensaje se guarda aunque falle el aviso',
+      'prep', jsonb_build_array($q$select set_config('nea.push_simular_fallo', '1', true)$q$),
+      's', jsonb_build_array(
+        format($q$insert into messages (client_id, sender_id, kind, body) values (%L, %L, 'text', %L)$q$, cl, cl, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Chat: la coach responde aunque falle el aviso',
+      'prep', jsonb_build_array($q$select set_config('nea.push_simular_fallo', '1', true)$q$),
+      's', jsonb_build_array(
+        format($q$insert into messages (client_id, sender_id, kind, body) values (%L, %L, 'text', %L)$q$, cl, co, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: activa avisos (crea su suscripción, RPC)', 's', jsonb_build_array(
+      format($q$select public.save_push_subscription(%L, 'p256dh-diag', 'auth-diag', %L)$q$, ep_cl, M),
+      format($q$select 1 from push_subscriptions where endpoint = %L and user_id = %L$q$, ep_cl, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: crea su suscripción (insert directo)', 's', jsonb_build_array(
+      format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, cl, ep_cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: desactiva avisos (borra su suscripción)',
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, cl, ep_cl)),
+      's', jsonb_build_array(
+        format($q$delete from push_subscriptions where endpoint = %L$q$, ep_cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Push: la coach activa y desactiva sus avisos', 's', jsonb_build_array(
+      format($q$select public.save_push_subscription(%L, 'p256dh-diag', 'auth-diag', %L)$q$, ep_co, M),
+      format($q$delete from push_subscriptions where endpoint = %L and user_id = %L$q$, ep_co, co)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: el mismo navegador pasa a la cuenta que activa los avisos',
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, co, ep_cl)),
+      's', jsonb_build_array(
+        format($q$select public.save_push_subscription(%L, 'p256dh-diag', 'auth-diag', %L)$q$, ep_cl, M),
+        format($q$select 1 from push_subscriptions where endpoint = %L and user_id = %L$q$, ep_cl, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: la clienta NO lee las suscripciones de otra (su coach)', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, co, ep_co)),
+      's', jsonb_build_array(
+        format($q$select endpoint, p256dh, auth from push_subscriptions where user_id <> %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: la clienta NO borra las suscripciones de otra', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, co, ep_co)),
+      's', jsonb_build_array(
+        format($q$delete from push_subscriptions where endpoint = %L$q$, ep_co)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: la clienta NO se queda la suscripción de otra (update)', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, co, ep_co)),
+      's', jsonb_build_array(
+        format($q$update push_subscriptions set user_id = %L where endpoint = %L$q$, cl, ep_co)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Push: la clienta NO crea una suscripción a nombre de otra', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, co, ep_co)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Push: la coach NO lee las suscripciones de su clienta', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, cl, ep_cl)),
+      's', jsonb_build_array(
+        format($q$select endpoint, p256dh, auth from push_subscriptions where user_id <> %L$q$, co)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Push: la coach NO borra las suscripciones de su clienta', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into push_subscriptions (user_id, endpoint, p256dh, auth) values (%L, %L, 'k', 'a')$q$, cl, ep_cl)),
+      's', jsonb_build_array(
+        format($q$delete from push_subscriptions where endpoint = %L$q$, ep_cl)));
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Check-ins: responder',
       'prep', jsonb_build_array(
@@ -546,6 +631,7 @@ begin
        + (select count(*) from profiles where goals = M)
        + (select count(*) from progress_photos where position(M in storage_path) > 0)
        + (select count(*) from storage.objects where position(M in name) > 0)
+       + (select count(*) from push_subscriptions where position(M in endpoint) > 0)
     into restos;
   insert into diag (quien, prueba, resultado, mensaje)
   values ('-', 'Limpieza: filas con la marca __diag__', case when restos = 0 then 'OK' else 'FALLA' end,
