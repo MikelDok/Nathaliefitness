@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { homePath } from "@/lib/auth";
+import { afterLogin, homePath } from "@/lib/auth";
 
 export default function Login() {
   const router = useRouter();
@@ -27,7 +27,8 @@ export default function Login() {
     }
     const home = await homePath(sb, data.user.id);
     setLoading(false);
-    router.replace(home);
+    // vuelve a donde iba (p. ej. el chat de un aviso), si es de su lado de la app
+    router.replace(afterLogin(home, new URLSearchParams(window.location.search).get("next")));
   }
 
   return (

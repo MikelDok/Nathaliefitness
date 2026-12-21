@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { DEMO_WELCOME_KEY } from "@/lib/welcome";
+import { loginPath } from "@/lib/auth";
 
 /**
  * Protege las pestañas de cliente. Sin sesión -> login. Si es coach -> su
@@ -27,7 +28,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (!sb) { setReady(true); return; }
     (async () => {
       const { data: s } = await sb.auth.getSession();
-      if (!s.session) { router.replace("/login"); return; }
+      if (!s.session) { router.replace(loginPath()); return; }
       const { data: p, error } = await sb
         .from("profiles").select("role,onboarded_at").eq("id", s.session.user.id).maybeSingle();
       if (error) {
@@ -43,7 +44,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       setReady(true);
     })();
     const { data: sub } = sb.auth.onAuthStateChange((_e, session) => {
-      if (!session) router.replace("/login");
+      if (!session) router.replace(loginPath());
     });
     return () => sub.subscription.unsubscribe();
   }, [router]);
