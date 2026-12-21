@@ -117,7 +117,7 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   muestran anillo de foco.
 - **Supabase** (`@supabase/supabase-js` 2.112): Auth email+contraseña,
   Postgres con RLS, Storage, Realtime (chat).
-- Otras: `lucide-react` (iconos), `react-muscle-highlighter` (mapa corporal),
+- Otras: `web-push` (avisos push, solo en el servidor), `lucide-react` (iconos), `react-muscle-highlighter` (mapa corporal),
   `@zxing/browser` (código de barras → Open Food Facts), `xlsx`
   (exportar progreso a Excel desde la ficha de la clienta), `recharts`
   (gráficas de progreso).
@@ -125,8 +125,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   GitHub (`MikelDok/Nathaliefitness`).
 - Sin tests ni ESLint configurados. Verificación: `npm run build` + probar en
   `npm run dev`. Pruebas en script: `node scripts/probar-categorias.mjs`
-  (categorías de la lista de la compra) y `node scripts/probar-revisiones.mjs`
-  (fechas de las revisiones).
+  (categorías de la lista de la compra), `node scripts/probar-revisiones.mjs`
+  (fechas de las revisiones) y `node scripts/probar-push.mjs` (envío de
+  avisos push, sin red ni datos reales).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -458,11 +459,68 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   (`InstallGuide`, `InstallCard` en Inicio, `InstallRow` en Perfil). El
   `beforeinstallprompt` de Android lo guarda `INSTALL_SCRIPT` en el `<head>`
   del layout raíz (llega en el login, antes de montar Inicio). Instalada =
-  `display-mode: standalone`, `navigator.standalone` o `appinstalled`. No hay
-  service worker (irá con las notificaciones): si Chrome no ofrece el aviso
-  nativo, salen las instrucciones del menú ⋮. Para probar en escritorio,
+  `display-mode: standalone`, `navigator.standalone` o `appinstalled`. El
+  service worker (`public/sw.js`) es solo para los avisos push, sin caché:
+  si Chrome no ofrece el aviso nativo de instalar, salen las instrucciones
+  del menú ⋮. Para probar en escritorio,
   solo en desarrollo: `localStorage["nea:install-debug"]` = `android`,
   `android-prompt`, `ios-safari`, `ios-other` o `desktop`.
+- **Avisos push del chat** (fase 1, 0024): "Nathalie te ha escrito" /
+  "Lara te ha escrito" + "3 mensajes nuevos", **nunca el texto** (puede
+  haber datos de salud y se ve con el móvil bloqueado). Un aviso por
+  conversación (tag `chat-{client_id}`, `chatTag`) que se reemplaza y
+  vuelve a sonar; al abrir ese chat se cierra (`closeNotifications`).
+  Al tocarlo abre `/mensajes` (clienta) o `/coach/clientes/[id]/chat`
+  (coach); sin sesión, AuthGate/CoachGate mandan a `/login?next=…` y
+  `afterLogin` (`src/lib/auth.ts`) vuelve ahí si es de su lado de la app.
+  Flujo:
+  1. `public/sw.js` (lo registra `components/ServiceWorker.tsx` en el
+     layout raíz): solo `push` y `notificationclick` (enfoca una ventana
+     abierta y navega, o abre una). **Sin caché offline ni fetch.**
+     `next.config.ts` lo sirve sin caché.
+  2. Suscripción por dispositivo en `push_subscriptions` (endpoint único,
+     varios por usuaria). RLS: cada usuaria lee/crea/borra **solo las
+     suyas**; la coach NO ve las de sus clientas. Se guarda con la RPC
+     `save_push_subscription` (si el navegador era de otra cuenta, pasa a
+     la que activa). Cerrar sesión borra la del dispositivo
+     (`forgetDevicePush`).
+  3. Trigger `messages_push` (AFTER INSERT en `messages`) → `pg_net`
+     encola un POST con **solo el id del mensaje** a `/api/push/mensaje`
+     con `Authorization: Bearer <secreto>`. URL y secreto en **Supabase
+     Vault** (`push_webhook_url`, `push_webhook_secret`). Todo en un bloque
+     que atrapa errores: **el mensaje se guarda siempre**; sin secretos,
+     el trigger no hace nada. pg_net solo envía tras el commit.
+  4. La ruta (Node) comprueba el secreto, lee con la service role el
+     mensaje, la destinataria (la coach de la clienta o la clienta) y sus
+     no leídos, y envía con `web-push` (TTL 24 h, urgencia alta). Borra
+     las suscripciones que responden 404/410. Si ya está leído, no avisa.
+     `/api/push/prueba` envía el aviso de prueba a los dispositivos de
+     quien lo pide (token de sesión de Supabase).
+  Lógica de envío pura en `src/lib/pushServer.ts` (sin imports `@/`, la
+  prueba la transpila), variables y `web-push` en `src/lib/pushEnv.ts`,
+  cliente en `src/lib/push.ts` (`usePush`) y pantallas en
+  `components/Push.tsx`: `PushRow` en Perfil (sustituye a "Notificaciones
+  · Próximamente"), `PushCard` en Inicio y en el Resumen del panel
+  (mientras no estén activados; "Ahora no" 7 días en
+  `localStorage["nea:push-snooze"]`) y `PushSettings` en la columna
+  lateral del Resumen. Activar, "Enviar aviso de prueba" y Desactivar.
+  **iPhone: solo con la app instalada en la pantalla de inicio e iOS
+  16.4+**; en Safari normal no existe la API, así que en vez del botón
+  sale "Añade la app a tu pantalla de inicio para recibir avisos" (en
+  Inicio solo si la tarjeta de instalar no está ya a la vista). iOS exige
+  pedir el permiso dentro del toque: `enable()` lo pide antes de nada.
+  Bloqueados → texto para activarlos en Ajustes. En demo: "Activar" pide
+  el permiso y la prueba es un aviso local (sin servidor). Para ver los
+  estados en desarrollo: `localStorage["nea:push-debug"]` =
+  `ios-install`, `ios-old`, `denied`, `unsupported`, `off` u `on`.
+  **Probar**: `node scripts/probar-push.mjs` (lógica, cifrado real de
+  web-push descifrado como el móvil, caducadas, la ruta y `?next=`); en
+  producción, "Enviar aviso de prueba" y un mensaje entre dos móviles.
+  Si no llega: diagnóstico de escrituras ("Push: configuración"), logs de
+  la función en Vercel (`[push]`) y
+  `select * from net._http_response order by created desc limit 10;`
+  (respuesta de la ruta: 401 = secreto distinto, 503 = faltan variables).
+  Fase 2 (pendiente): avisos de revisión.
 - FAQs (`faqs`, 0013): la coach gestiona las suyas; la clienta lee solo las
   `published` de su coach (mismo patrón que `exercises`). Orden por `position`.
 
@@ -497,7 +555,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0023 | Revisiones periódicas: `profiles.review_every_days` (7/14/21/28, 14 por defecto; sin grant de update), RPC `set_review_frequency` (solo su coach) y `review_overview()` (security invoker) |
 
-**La siguiente es `0024_…`.**
+| 0024 | Avisos push del chat: `pg_net`, `push_subscriptions` (RLS solo las suyas), RPC `save_push_subscription` y trigger `messages_push` (URL y secreto en Vault) |
+
+**La siguiente es `0025_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -513,11 +573,26 @@ recetas): dan OK si quedan bloqueadas.
 NEXT_PUBLIC_SUPABASE_URL=https://<proyecto>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<clave anon>
 NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
+# Avisos push (0024). Solo NEXT_PUBLIC_VAPID_PUBLIC_KEY es pública.
+NEXT_PUBLIC_VAPID_PUBLIC_KEY=<clave pública VAPID>
+VAPID_PRIVATE_KEY=<clave privada VAPID>          # SECRETA
+VAPID_SUBJECT=mailto:<correo de contacto>        # o https://<dominio>
+SUPABASE_SERVICE_ROLE_KEY=<service_role>         # SECRETA, solo servidor
+PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
 ```
+- Claves VAPID: `npx web-push generate-vapid-keys` (una vez; si se
+  cambian, todas tienen que volver a activar los avisos). Secreto del
+  webhook: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+- En Supabase (SQL Editor, no en el repositorio), tras la 0024:
+  `select vault.create_secret('https://<dominio>/api/push/mensaje', 'push_webhook_url');`
+  y `select vault.create_secret('<PUSH_WEBHOOK_SECRET>', 'push_webhook_secret');`
+  (para cambiarlos, `vault.update_secret(id, valor)`).
+- Sin las variables de push, la app funciona igual y la ruta responde 503.
 - **Usa la clave `anon` legacy** (JWT que empieza por `eyJ…`, en Supabase →
   Project Settings → API Keys → *Legacy API keys*). Es la que está configurada
   y probada; no cambiarla por la nueva `sb_publishable_…` sin probar antes.
-- **Nunca** la `service_role` en el frontend ni en variables `NEXT_PUBLIC_*`.
+- **Nunca** la `service_role` en el frontend ni en variables `NEXT_PUBLIC_*`:
+  solo como `SUPABASE_SERVICE_ROLE_KEY` (servidor), que lee `src/lib/pushEnv.ts`.
 - `.env*` está en `.gitignore`: no subir nunca credenciales.
 
 ## Estado actual (noviembre 2026)
@@ -533,8 +608,8 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - Página `/privacidad` (texto piloto con marcadores `[NOMBRE COMPLETO / CONTACTO]`
   y `[CONTACTO]` que debe rellenar Nathalie).
 - En Perfil, "Datos y objetivos" edita `profiles.goals` (la coach lo ve en la
-  ficha); "Preferencias alimentarias" y "Notificaciones" siguen como
-  **Próximamente** (texto, no botones).
+  ficha); "Preferencias alimentarias" sigue como **Próximamente** (texto,
+  no botones). "Avisos de mensajes" activa las notificaciones push.
 - Descansos entre series (`rest_seconds`) y temporizador de descanso en el
   detalle del ejercicio (`src/lib/useRestTimer.ts`, `RestTimer`).
 - Notas privadas de la coach, registro de agua, franja "Picoteo" y ejercicios
@@ -611,7 +686,8 @@ NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
 - **PDF del plan** (entreno/nutrición) para enviar o descargar.
-- **Notificaciones** (push o email).
+- **Notificaciones, fase 2**: avisos de revisión (la fase 1, chat, está
+  hecha: 0024, pendiente de aplicar y configurar en producción).
 - **SMTP propio** (p. ej. Resend con dominio verificado) en Supabase → Auth →
   SMTP Settings: sin él, Supabase solo envía correos a miembros de la
   organización y las clientas no reciben el de recuperación. Revisar también
