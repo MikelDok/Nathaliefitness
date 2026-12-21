@@ -11,6 +11,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { unreadTotal } from "@/lib/chat";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
+import { forgetDevicePush } from "@/lib/push";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { Avatar, ICON } from "@/components/ui";
 
@@ -102,6 +103,7 @@ export default function CoachHeader() {
 
   async function signOut() {
     const sb = getSupabase();
+    await forgetDevicePush(); // este dispositivo deja de recibir avisos de esta cuenta
     if (sb) await sb.auth.signOut();
     router.replace("/login");
   }

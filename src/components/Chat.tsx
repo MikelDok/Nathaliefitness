@@ -8,7 +8,8 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { CheckCheck, ImageOff, Paperclip, SendHorizontal, VideoOff } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { ICON } from "@/components/ui";
-import { CHAT_BUCKET, MESSAGE_SELECT, messageTime, type ChatMessage } from "@/lib/chat";
+import { CHAT_BUCKET, MESSAGE_SELECT, chatTag, messageTime, type ChatMessage } from "@/lib/chat";
+import { closeNotifications } from "@/lib/push";
 import { prepareMedia, uploadMedia } from "@/lib/media";
 
 /** Error real de Supabase en la consola (código, mensaje, detalle y pista). */
@@ -42,6 +43,8 @@ export default function Chat({ clientId }: { clientId: string }) {
     }
     setMessages(rows);
     setLoading(false);
+    // con el chat abierto, el aviso de esta conversación ya sobra
+    void closeNotifications(chatTag(clientId));
 
     // el chat está abierto: lo que me han enviado queda leído
     const unread = rows.filter((r) => r.sender_id !== uid && !r.read_at).map((r) => r.id);

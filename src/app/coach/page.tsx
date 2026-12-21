@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users } from "lucide-react";
+import { AlertTriangle, Bell, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users } from "lucide-react";
 import { Avatar, EmptyState, ICON, PageHeader } from "@/components/ui";
 import ReviewsPending from "@/components/ReviewsPending";
+import { PushCard, PushSettings } from "@/components/Push";
 import { getSupabase } from "@/lib/supabase";
 import { parseLocalDay } from "@/lib/dates";
 import { unreadByThread } from "@/lib/chat";
@@ -145,6 +146,9 @@ export default function CoachDashboard() {
     <main className="space-y-8">
       <PageHeader eyebrow="Panel" title="Resumen" />
 
+      {/* avisos de mensajes en este dispositivo: solo mientras no estén activados */}
+      <PushCard who="una clienta" />
+
       {/* ---------- Indicadores ---------- */}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map((s) => {
@@ -281,6 +285,13 @@ export default function CoachDashboard() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section>
+            <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
+              <Bell size={14} strokeWidth={2} aria-hidden /> Avisos de mensajes
+            </p>
+            <div className="pt-3"><PushSettings who="una clienta" /></div>
           </section>
 
           {!loading && appts.length > 0 && (

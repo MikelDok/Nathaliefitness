@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  Bell, CalendarDays, ChevronRight, ClipboardCheck, HelpCircle, Lightbulb, MessageCircle,
+  CalendarDays, ChevronRight, ClipboardCheck, HelpCircle, Lightbulb, MessageCircle,
   Palette, Salad, Shield, Sparkles, type LucideIcon,
 } from "lucide-react";
 import ProfileName from "@/components/ProfileName";
@@ -9,6 +9,7 @@ import ChangePassword from "@/components/ChangePassword";
 import GoalsEditor from "@/components/GoalsEditor";
 import ThemeSwitcher from "@/components/ThemeSwitcher";
 import { InstallRow } from "@/components/Install";
+import { PushRow } from "@/components/Push";
 import { ICON } from "@/components/ui";
 import { demo } from "@/lib/demo-data";
 import { requireAuth } from "@/lib/config";
@@ -16,7 +17,6 @@ import { requireAuth } from "@/lib/config";
 // Entradas sin pantalla todavía: se muestran como texto, no como botones.
 const soon: { label: string; Icon: LucideIcon }[] = [
   { label: "Preferencias alimentarias", Icon: Salad },
-  { label: "Notificaciones", Icon: Bell },
 ];
 
 /** Fila de la lista de Perfil (las de ChangePassword, GoalsEditor y LogoutButton usan las mismas medidas). */
@@ -72,6 +72,7 @@ export default function Perfil() {
             </span>
           </li>
         ))}
+        <PushRow />
         <InstallRow />
         <li><RowLink href="/bienvenida?repaso=1" Icon={Sparkles}>Ver la bienvenida de nuevo</RowLink></li>
         <li><RowLink href="/faqs" Icon={HelpCircle}>Preguntas frecuentes</RowLink></li>

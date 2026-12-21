@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Manrope } from "next/font/google";
 import "./globals.css";
 import ThemeSync from "@/components/ThemeSync";
+import ServiceWorker from "@/components/ServiceWorker";
 import { THEME_COLOR, THEME_SCRIPT } from "@/lib/theme";
 import { INSTALL_SCRIPT } from "@/lib/installScript";
 
@@ -40,6 +41,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-dvh">
         <ThemeSync />
+        {/* avisos push (public/sw.js); sin caché offline */}
+        <ServiceWorker />
         {/* tema claro + app instalada: franja negra tras la hora y la batería (blancas en iOS) */}
         <div className="status-bar-strip" aria-hidden="true" />
         {children}

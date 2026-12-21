@@ -4,6 +4,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const CHAT_BUCKET = "chat-media";
 
+/** Etiqueta del aviso push de una conversación (la misma que pone src/lib/pushServer.ts). */
+export const chatTag = (clientId: string) => `chat-${clientId}`;
+
 export type ChatMessage = {
   id: string;
   client_id: string;

@@ -7,6 +7,7 @@ import Ring from "@/components/Ring";
 import MuscleDay from "@/components/MuscleDay";
 import WaterCard from "@/components/WaterCard";
 import { InstallCard } from "@/components/Install";
+import { PushCard } from "@/components/Push";
 import { ReviewCard } from "@/components/Review";
 import { loadReviews, statusOf, type ReviewStatus } from "@/lib/reviews";
 import { getSupabase } from "@/lib/supabase";
@@ -227,6 +228,9 @@ function TodayView({ data: d, onToggle }: { data: Today; onToggle: (h: Habit) =>
 
       {/* ---------- Instalar la app (solo móvil sin instalar; nunca con la bienvenida, que es otra ruta) ---------- */}
       <InstallCard />
+
+      {/* ---------- Avisos de mensajes: mientras no estén activados ---------- */}
+      <PushCard />
 
       {/* ---------- Revisión periódica: solo si le toca ---------- */}
       <ReviewCard status={d.review} />
