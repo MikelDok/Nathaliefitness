@@ -85,7 +85,8 @@ export function offIdentity(p: OffProduct) {
  * Producto de OFF → alimento sin guardar. null si le falta el nombre, el
  * código o alguno de los 4 valores por 100 g, o si son imposibles. OFF lo
  * rellenan voluntarios: también se descartan fallos claros como una avena
- * de 3,4 kcal (menos de la mitad de lo que suman su proteína y su grasa).
+ * de 3,4 kcal (menos de la mitad de lo que suman su proteína y su grasa)
+ * o los kJ escritos en la casilla de las kcal.
  */
 export function offToFood(p: OffProduct): Food | null {
   const { name, brand, source_ref } = offIdentity(p);
@@ -95,6 +96,9 @@ export function offToFood(p: OffProduct): Food | null {
   if (!name || !source_ref || kcal == null || protein_g == null || fat_g == null || carbs_g == null) return null;
   const m = { kcal, protein_g, fat_g, carbs_g };
   if (per100Problem(m) || kcal < (4 * protein_g + 9 * fat_g) / 2) return null;
+  // kJ en vez de kcal: al pasarlos a kcal (÷ 4,184) cuadran con los macros
+  const fromMacros = 4 * protein_g + 9 * fat_g + 4 * carbs_g;
+  if (fromMacros > 10 && Math.abs(kcal / 4.184 - fromMacros) < 0.15 * fromMacros) return null;
   return { id: null, coach_id: null, source: "off", source_ref, name, brand, ...m };
 }
 

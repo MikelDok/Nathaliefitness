@@ -51,6 +51,10 @@ check("sin nutriments: fuera", offToFood({ code: "1", product_name: "X" }), null
 check("sin nombre: fuera", offToFood({ code: "1", nutriments: nutr(100, 1, 1, 1) }), null);
 check("negativo: fuera", offToFood({ code: "1", product_name: "X", nutriments: nutr(100, -1, 1, 1) }), null);
 check("avena de 3,4 kcal (dato mal metido): fuera", offToFood({ code: "1", product_name: "Avena", nutriments: nutr(3.4, 11, 7.5, 58) }), null);
+check("mejillones con los kJ como kcal (690 en vez de 165): fuera", offToFood({ code: "1", product_name: "Mejillón", nutriments: nutr(690, 17, 9, 4) }), null);
+check("fruta en almíbar con los kJ como kcal: fuera", offToFood({ code: "1", product_name: "Cóctel", nutriments: nutr(302, 0.5, 0.5, 17) }), null);
+check("mejillones con sus kcal: se quedan", offToFood({ code: "1", product_name: "Mejillón", nutriments: nutr(165, 17, 9, 4) })?.kcal, 165);
+check("vino (las kcal son del alcohol): se queda", offToFood({ code: "1", product_name: "Vino", nutriments: nutr(85, 0.1, 0, 2.6) })?.kcal, 85);
 check("eritritol (hidratos sin kcal): se queda", offToFood({ code: "1", product_name: "Eritritol", nutriments: nutr(0, 0, 0, 100) })?.kcal, 0);
 check("incompleto: conserva nombre y marca para crearlo a mano",
   offIdentity({ code: "2607854002938", product_name: "Pechuga de pollo", brands: ["xx:gadis"] }),
