@@ -40,7 +40,7 @@ declare
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
     'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
-    'push_subscriptions'];
+    'push_subscriptions','foods','food_usage'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -553,6 +553,79 @@ begin
 
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO sube a recipe-photos (carpeta de la coach)', 'neg', true, 's', jsonb_build_array(
       format($q$insert into storage.objects (bucket_id, name) values ('recipe-photos', %L)$q$, co || '/' || M || '.jpg')));
+
+    -- ---------- Base de alimentos (0025) ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Alimentos: crear, leer (búsqueda sin tildes), editar y borrar uno propio', 's', jsonb_build_array(
+      format($q$insert into foods (coach_id, source, name, brand, kcal, protein_g, fat_g, carbs_g)
+         values (%L, 'propio', %L, 'Plátano', 89.5, 1.1, 0.3, 20)$q$, co, M),
+      format($q$do $d$ begin
+           if not exists (select 1 from foods where name = %L and search_text ilike '%%platano%%') then raise exception 'No lo encuentra'; end if;
+         end $d$ $q$, M),
+      format($q$update foods set kcal = 90, brand = null where coach_id = %L and name = %L$q$, co, M),
+      format($q$delete from foods where coach_id = %L and name = %L$q$, co, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Alimentos: guardar uno de Open Food Facts y usarlo dos veces (RPC register_food_use)', 's', jsonb_build_array(
+      format($q$insert into foods (coach_id, source, source_ref, name, kcal, protein_g, fat_g, carbs_g)
+         values (%L, 'off', %L, %L, 370, 13.2, 6.7, 59.5)$q$, co, M, M),
+      format($q$select public.register_food_use((select id from foods where name = %L), 40)$q$, M),
+      format($q$select public.register_food_use((select id from foods where name = %L), 62.5)$q$, M),
+      format($q$select 1 from food_usage u join foods f on f.id = u.food_id
+         where f.name = %L and u.coach_id = %L and u.uses = 2 and u.last_grams = 62.5$q$, M, co)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Alimentos: la coach lee la base común y borra su historial',
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, source_ref, name, kcal, protein_g, fat_g, carbs_g) values (null, 'bedca', %L, %L, 1, 0, 0, 0)$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$select public.register_food_use((select id from foods where name = %L), 100)$q$, M),
+        format($q$delete from food_usage where coach_id = %L and food_id = (select id from foods where name = %L)$q$, co, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Alimentos: la coach NO cambia la base común', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, source_ref, name, kcal, protein_g, fat_g, carbs_g) values (null, 'bedca', %L, %L, 1, 0, 0, 0)$q$, M, M)),
+      's', jsonb_build_array(
+        format($q$update foods set kcal = 2 where name = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Alimentos: la coach NO añade a la base común', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (null, 'propio', %L, 1, 0, 0, 0)$q$, M)));
+
+    -- la clienta: ni leer ni escribir (ni la base común, ni los de su coach, ni el historial)
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Alimentos: la clienta NO lee alimentos ni historial', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, source_ref, name, kcal, protein_g, fat_g, carbs_g)
+           values (null, 'bedca', %L, %L, 1, 0, 0, 0), (%L, 'propio', null, %L, 1, 0, 0, 0)$q$, M, M || ' 1', co, M),
+        format($q$insert into food_usage (coach_id, food_id, last_grams) select %L, id, 50 from foods where name = %L$q$, co, M)),
+      's', jsonb_build_array(
+        $q$select id from foods union all select food_id from food_usage$q$));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Alimentos: la clienta NO crea alimentos', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 1, 0, 0, 0)$q$, cl, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Alimentos: la clienta NO edita los de su coach', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 1, 0, 0, 0)$q$, co, M)),
+      's', jsonb_build_array('update foods set kcal = 2'));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Alimentos: la clienta NO borra los de su coach', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 1, 0, 0, 0)$q$, co, M)),
+      's', jsonb_build_array(
+        format($q$delete from foods where coach_id = %L$q$, co)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Alimentos: la clienta NO apunta usos', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into foods (id, coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, %L, 'propio', %L, 1, 0, 0, 0)$q$, cl, co, M)),
+      's', jsonb_build_array(
+        format($q$select public.register_food_use(%L, 50)$q$, cl)));
+
+    -- anon (sin sesión): nada
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Alimentos: sin sesión NO se leen alimentos', 'neg', true, 's', jsonb_build_array(
+      'select id from foods'));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Alimentos: sin sesión NO se lee el historial', 'neg', true, 's', jsonb_build_array(
+      'select food_id from food_usage'));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Alimentos: sin sesión NO se crean alimentos', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 1, 0, 0, 0)$q$, co, M)));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Alimentos: sin sesión NO se apuntan usos (RPC)', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.register_food_use(%L, 50)$q$, co)));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
@@ -562,10 +635,11 @@ begin
       -- preparación como administrador (dentro de la misma subtransacción)
       for s in select jsonb_array_elements_text(coalesce(r->'prep', '[]')) loop execute s; end loop;
       -- a partir de aquí, como la app: rol authenticated con el id de la usuaria
-      perform set_config('role', 'authenticated', true);
-      perform set_config('request.jwt.claim.sub', r->>'u', true);
+      -- ('rol' = 'anon' en las pruebas sin sesión)
+      perform set_config('role', coalesce(r->>'rol', 'authenticated'), true);
+      perform set_config('request.jwt.claim.sub', coalesce(r->>'u', ''), true);
       perform set_config('request.jwt.claims',
-        json_build_object('sub', r->>'u', 'role', 'authenticated')::text, true);
+        json_build_object('sub', r->>'u', 'role', coalesce(r->>'rol', 'authenticated'))::text, true);
       for s in select jsonb_array_elements_text(r->'s') loop
         execute s;
         get diagnostics c = row_count;
@@ -632,6 +706,7 @@ begin
        + (select count(*) from progress_photos where position(M in storage_path) > 0)
        + (select count(*) from storage.objects where position(M in name) > 0)
        + (select count(*) from push_subscriptions where position(M in endpoint) > 0)
+       + (select count(*) from foods where name like M || '%')
     into restos;
   insert into diag (quien, prueba, resultado, mensaje)
   values ('-', 'Limpieza: filas con la marca __diag__', case when restos = 0 then 'OK' else 'FALLA' end,
