@@ -404,13 +404,21 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   clientas no leen nada). Todo en gramos y 4 valores **por 100 g**: kcal,
   proteína, grasa, hidratos. Lógica en `src/lib/foods.ts` (`macrosFor`,
   búsqueda, historial), ficha reutilizable en `components/FoodSheet.tsx`.
-  - `foods`: `coach_id` null = base común importada (solo lectura; hoy
-    vacía, ver Pendientes); con `coach_id`, los suyos: `propio` (a mano, los
+  - `foods`: `coach_id` null = base común importada (solo lectura:
+    `bls`, la 0026); con `coach_id`, los suyos: `propio` (a mano, los
     edita y borra) u `off` (Open Food Facts). `source_ref` = código de
-    barras o id de BEDCA. Índice único (`source`, `source_ref`): con una
+    barras o código BLS. Índice único (`source`, `source_ref`): con una
     segunda coach habría que añadirle `coach_id`, o no podría guardar un
     producto que ya tenga la primera. `search_text` (generada, sin tildes)
     es donde se busca.
+  - **Base común: BLS 4.0** (0026): 758 genéricos crudos y cocinados del
+    Max Rubner-Institut (CC BY 4.0: hay que citarlo; está en la ficha y en
+    `/creditos`), elegidos y traducidos a mano. La migración se genera con
+    `node scripts/generar-alimentos-bls.mjs <excel> <salida.sql>` desde el
+    Excel `NEA_alimentos_para_revisar.xlsx` (fuera del repositorio). Está
+    cargada **sin la revisión de Nathalie**: cuando llegue, el mismo script
+    da el SQL de la migración siguiente (actualiza por código, conserva el
+    historial y borra los marcados "No").
   - `food_usage`: historial por alimento y franja (`slot` '' = sin franja).
     Se apunta con la RPC `register_food_use`. Borrar un alimento borra su
     historial. Guardar en la ficha solo apunta el uso; el editor del día
@@ -589,13 +597,15 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0025 | Base de alimentos: `foods` (por 100 g; base común con `coach_id` null + los de la coach), `food_usage` (historial), RPC `register_food_use`, `unaccent` + `pg_trgm`. Solo coach; clientas y anon sin acceso. **Pendiente de aplicar** |
 
-**La siguiente es `0026_…`.**
+| 0026 | Base común de alimentos: 758 genéricos del BLS 4.0 (`source = 'bls'`, `coach_id` null) y `bls` en el check de `foods.source`. **Pendiente de aplicar** |
+
+**La siguiente es `0027_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0025): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0026): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -716,17 +726,17 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   "Revisiones:" (update directo de la clienta → 42501).
 
 ## Pendientes conocidos
-- **Alimentos genéricos (base común de `foods`)**: sin importar. BEDCA (969
+- **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
   alimentos) no tiene descarga oficial y sus condiciones piden autorización
   expresa de AESAN/BEDCA para usos comerciales en formato electrónico: no
-  importarla sin ese permiso. Fuentes con reutilización comercial
-  permitida (comprobado en diciembre 2026), sin importar todavía:
-  **AESAN, productos comercializados en 2022** (~27.500 con EAN, en español;
-  aviso legal de aesan.gob.es: citar fuente y fecha, no desnaturalizar) y
-  **BLS 4.0** (7.140 genéricos, alemán e inglés, CC BY 4.0, citar al Max
-  Rubner-Institut). Ojo con USDA: sus hidratos incluyen la fibra. MyFitnessPal
-  y FatSecret no valen (prohibido extraer datos / España solo de pago).
-  Al importar, ampliar el check de `foods.source`, `SOURCE_LABEL` y
+  importarla sin ese permiso. **AESAN 2022** (~28.000 envasados con EAN,
+  reutilizable citando la fuente): descartada, 199 de 200 de una muestra ya
+  están en Open Food Facts y con mejores nombres. Ojo con USDA: sus
+  hidratos incluyen la fibra. **MyFitnessPal**: su API no admite solicitudes
+  nuevas y sus términos prohíben extraer datos. **FatSecret**: los planes
+  gratuitos solo traen datos de EE. UU. (España, plan Premier con precio a
+  consultar) y los macros no se pueden guardar más de 24 h.
+  Al importar otra, ampliar el check de `foods.source`, `SOURCE_LABEL` y
   `findByCode`.
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
