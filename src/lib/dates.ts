@@ -28,3 +28,6 @@ export function localMonday(d: Date = new Date()): string {
 export function addDays(d: Date, n: number): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 }
+
+/** Creado en las últimas 24 h: etiqueta "Nuevo" en las listas de programas y planes. */
+export const isNew = (createdAt: string): boolean => Date.now() - new Date(createdAt).getTime() < 86400000;

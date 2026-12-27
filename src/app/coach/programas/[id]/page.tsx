@@ -1,7 +1,10 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, MessageSquareText, Plus } from "lucide-react";
@@ -34,6 +37,10 @@ const DEFAULT_REST = 90;
 
 export default function Constructor({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  // recién creado desde "Subir documento": aviso y enlace a su plan de comidas
+  const search = useSearchParams();
+  const imported = search.get("importado") === "1";
+  const importedPlan = search.get("plan");
   const [program, setProgram] = useState<Program | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -109,8 +116,9 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     if (!del.confirm(rowId)) return;
     const sb = getSupabase();
     if (!sb) return;
-    await sb.from("program_exercises").delete().eq("id", rowId);
-    load();
+    const failed = await deleteRow(sb, "program_exercises", rowId, "No se pudo quitar: la clienta ya tiene registros de este ejercicio. Puedes ocultarlo.");
+    setMsg(failed);
+    if (!failed) load();
   }
 
   /** Abre (o cierra) el editor de una fila ya añadida. */
@@ -234,6 +242,13 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
       <PageHeader back="/coach/programas" eyebrow="Constructor" title={program.title}>
         La clienta verá este programa en su pestaña Entreno al momento; no hay que “publicar”.
       </PageHeader>
+
+      {imported && (
+        <p role="status" className="rounded-xl bg-accent/15 p-3 text-xs">
+          Documento guardado. Este es el programa; lo tienes también en Programas.
+          {importedPlan && <> <Link href={`/coach/nutricion/${encodeURIComponent(importedPlan)}`} className="font-medium text-accent underline">Abrir el plan de comidas</Link></>}
+        </p>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
         {/* ---------- Sesión ---------- */}

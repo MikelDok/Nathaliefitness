@@ -2,6 +2,7 @@
 // comidas normales, editables como cualquier otro. Si algo falla a mitad,
 // borra lo que haya creado: o entra todo o no entra nada.
 
+import { deleteRow } from "@/lib/deleteRow";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ParsedMeal } from "@/lib/importPlan";
 
@@ -36,9 +37,12 @@ export async function saveImport(sb: SupabaseClient, input: ImportInput): Promis
     console.error(`[Importar] ${step}`, error);
     const failed: boolean[] = [];
     // sus ejercicios y comidas caen en cascada
-    if (created.program) failed.push(!!(await sb.from("programs").delete().eq("id", created.program)).error);
-    if (created.mealPlan) failed.push(!!(await sb.from("meal_plans").delete().eq("id", created.mealPlan)).error);
-    if (created.exercises.length) failed.push(!!(await sb.from("exercises").delete().in("id", created.exercises)).error);
+    if (created.program) failed.push(!!(await deleteRow(sb, "programs", created.program)));
+    if (created.mealPlan) failed.push(!!(await deleteRow(sb, "meal_plans", created.mealPlan)));
+    if (created.exercises.length) {
+      const { data } = await sb.from("exercises").delete().in("id", created.exercises).select("id");
+      failed.push(data?.length !== created.exercises.length);
+    }
     return {
       ok: false,
       error: failed.some(Boolean)

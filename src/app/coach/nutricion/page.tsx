@@ -13,6 +13,7 @@ import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import MacroFields from "@/components/MacroFields";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
+import { isNew } from "@/lib/dates";
 import { parseNum } from "@/lib/numbers";
 import { fmtNum } from "@/lib/progress";
 import { DEMO_CLIENTS, demoMealPlans } from "@/lib/demo-data";
@@ -25,8 +26,8 @@ type Client = { id: string; full_name: string };
 const TEMPLATE = "template";
 
 /** Chip pequeño de estado u objetivo (como los de Programas). */
-const Badge = ({ children, tone = "plain" }: { children: React.ReactNode; tone?: "ok" | "plain" }) => (
-  <span className={`chip min-h-6 shrink-0 px-2.5 text-[10px] ${tone === "ok" ? "bg-ok/15 text-ok" : "bg-surface text-ink"}`}>
+const Badge = ({ children, tone = "plain" }: { children: React.ReactNode; tone?: "ok" | "new" | "plain" }) => (
+  <span className={`chip min-h-6 shrink-0 px-2.5 text-[10px] ${{ ok: "bg-ok/15 text-ok", new: "bg-accent/15 text-accent", plain: "bg-surface text-ink" }[tone]}`}>
     {children}
   </span>
 );
@@ -66,11 +67,12 @@ export default function NutricionCoach() {
     const { data: u } = await sb.auth.getUser();
     if (!u.user) { setLoading(false); return; }
     setMe(u.user.id);
-    const [{ data: pl, error }, { data: cl }] = await Promise.all([
+    const [{ data: pl, error }, { data: cl, error: clError }] = await Promise.all([
       sb.from("meal_plans").select(PLAN_SELECT).order("created_at", { ascending: false }),
       sb.from("profiles").select("id,full_name").eq("coach_id", u.user.id).eq("role", "client").order("full_name"),
     ]);
     if (error) { console.error("[Planes]", error); setMsg("No se pudieron cargar los planes (¿falta la migración 0021?)."); }
+    else if (clError) { console.error("[Planes]", clError); setMsg("No se han podido cargar tus clientas. Recarga la página."); }
     setPlans((pl as PlanSummary[]) || []); setClients(cl || []);
     setLoading(false);
   }
@@ -149,9 +151,9 @@ export default function NutricionCoach() {
     const sb = getSupabase();
     if (!sb) { setPlans(plans.filter((x) => x.id !== p.id)); return; }
     setBusy(true);
-    const ok = await deletePlan(sb, p.id);
+    const failed = await deletePlan(sb, p.id);
     setBusy(false);
-    if (!ok) { setMsg("No se pudo borrar el plan."); return; }
+    if (failed) { setMsg(failed); return; }
     setMsg(p.is_active
       ? `“${p.title}” borrado. ${clientName(p.client_id)} no tiene ahora plan activo: activa otro si lo tiene en preparación.`
       : `“${p.title}” borrado.`);
@@ -182,6 +184,7 @@ export default function NutricionCoach() {
           <ChevronRight size={18} strokeWidth={1.75} aria-hidden className="shrink-0 text-muted" />
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-1">
+          {isNew(p.created_at) && <Badge tone="new">Nuevo</Badge>}
           {p.client_id && (p.is_active ? <Badge tone="ok">Activo</Badge> : <Badge>En preparación</Badge>)}
           {g && <Badge>{g}</Badge>}
           {!p.client_id && p.kcal_target != null && <Badge>{fmtNum(Number(p.kcal_target))} kcal</Badge>}

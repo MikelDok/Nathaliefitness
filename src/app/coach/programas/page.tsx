@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Copy, FileUp, LayoutTemplate, Dumbbell } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
+import { isNew } from "@/lib/dates";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import { EmptyState, PageHeader } from "@/components/ui";
@@ -18,6 +20,7 @@ export default function Programas() {
   const [programs, setPrograms] = useState<Program[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
+  const [clientsFailed, setClientsFailed] = useState(false); // no es lo mismo que no tener ninguna
   const [title, setTitle] = useState("");
   const [clientId, setClientId] = useState("");
   const [weeks, setWeeks] = useState(4);
@@ -35,12 +38,17 @@ export default function Programas() {
     const { data: u } = await sb.auth.getUser();
     // sin sesión (modo demo) no hay coach: estado vacío en vez de fallar
     if (!u.user) { setLoading(false); return; }
-    const [{ data: pr }, { data: cl }] = await Promise.all([
+    const [{ data: pr, error: e1 }, { data: cl, error: e2 }] = await Promise.all([
       sb.from("programs")
         .select("id,title,weeks,days_per_week,client_id,is_template,is_active,created_at")
         .order("created_at", { ascending: false }),
       sb.from("profiles").select("id, full_name").eq("coach_id", u.user!.id).eq("role", "client").order("full_name"),
     ]);
+    if (e1 || e2) {
+      console.error("[Programas]", e1 ?? e2);
+      setMsg(`No se han podido cargar ${e2 ? "tus clientas" : "los programas"}. Recarga la página.`);
+      setClientsFailed(!!e2);
+    }
     setPrograms(pr || []);
     setClients(cl || []);
     if (!clientId && cl && cl.length) setClientId(cl[0].id);
@@ -138,10 +146,9 @@ export default function Programas() {
     if (!del.confirm(p.id)) return;
     const sb = getSupabase();
     if (!sb) return;
-    // primero los ejercicios del programa, luego el programa
-    await sb.from("program_exercises").delete().eq("program_id", p.id);
-    const { error } = await sb.from("programs").delete().eq("id", p.id);
-    if (error) setMsg("No se pudo borrar: la clienta ya tiene registros en este programa.");
+    // sus ejercicios caen en cascada
+    const failed = await deleteRow(sb, "programs", p.id, "No se pudo borrar: la clienta ya tiene registros en este programa.");
+    if (failed) setMsg(failed);
     else { setMsg(`“${p.title}” borrado.`); load(); }
   }
 
@@ -156,6 +163,9 @@ export default function Programas() {
           <Link href={`/coach/programas/${p.id}`} className="min-w-0 flex-1">
             <p className="flex items-center gap-2 text-sm font-medium">
               <span className="truncate">{p.title}</span>
+              {isNew(p.created_at) && (
+                <span className="chip min-h-6 shrink-0 bg-accent/15 px-2.5 text-[10px] text-accent">Nuevo</span>
+              )}
               {p.is_active && (
                 <span className="chip min-h-6 shrink-0 bg-ok/15 px-2.5 text-[10px] text-ok">Activo</span>
               )}
@@ -223,7 +233,7 @@ export default function Programas() {
         <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="Clienta"
           title={clientName(clientId)}
           className="field truncate bg-raised">
-          {clients.length === 0 && <option value="">Sin clientas</option>}
+          {clients.length === 0 && <option value="">{clientsFailed ? "No se han podido cargar" : "Sin clientas"}</option>}
           {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
         </select>
         <div className="grid grid-cols-2 gap-2">

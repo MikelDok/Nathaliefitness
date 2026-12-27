@@ -12,6 +12,7 @@ import DeleteButton from "@/components/DeleteButton";
 import ClientNutrition from "@/components/ClientNutrition";
 import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { addDays, localDay, parseLocalDay } from "@/lib/dates";
 import {
   SELECT, usedFields, toExportRows, formatDate, shortLabel, type Measurement,
@@ -198,8 +199,8 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
       setHabitMsg("Este hábito ya tiene registros: archívalo para conservar su historial.");
       load(); return;
     }
-    const { error } = await sb.from("habits").delete().eq("id", h.id);
-    if (error) { setHabitMsg("No se pudo borrar."); return; }
+    const failed = await deleteRow(sb, "habits", h.id);
+    if (failed) { setHabitMsg(failed); return; }
     load();
   }
 

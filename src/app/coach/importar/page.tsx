@@ -6,6 +6,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronRight, FileUp, Link2, TriangleAlert } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { PageHeader, chip } from "@/components/ui";
@@ -34,6 +35,7 @@ const monthName = () => {
 export default function Importar() {
   const [clients, setClients] = useState<Client[]>([]);
   const [library, setLibrary] = useState<LibExercise[]>([]);
+  const router = useRouter();
   const [me, setMe] = useState("");
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -157,6 +159,7 @@ export default function Importar() {
     if (!sb) { setMsg("En la demo no se guarda. Con tu cuenta se crearían aquí el programa y el plan."); return; }
     if (!me) { setMsg("Inicia sesión como entrenadora para guardar."); return; }
     setSaving(true);
+    let leaving = false;
     try {
       const r = await saveImport(sb, {
         coachId: me, clientId: dest === TEMPLATE ? null : dest, activate,
@@ -165,12 +168,18 @@ export default function Importar() {
         mealPlan: withMeals
           ? { title: mealTitle, weeks: plan.mealWeeks, notes: mealNotes, slots, meals: plan.meals.map((m) => ({ ...m, name: mealName(m) })) } : null,
       });
-      if (r.ok) { setDone(r); setPlan(null); window.scrollTo({ top: 0 }); } else setMsg(r.error);
+      if (!r.ok) { setMsg(r.error); return; }
+      // con avisos se queda aquí para leerlos; si no, se abre lo que se ha creado
+      if (r.warnings.length) { setDone(r); setPlan(null); window.scrollTo({ top: 0 }); return; }
+      leaving = true;
+      router.push(r.programId
+        ? `/coach/programas/${r.programId}?importado=1${r.mealPlanId ? `&plan=${r.mealPlanId}` : ""}`
+        : `/coach/nutricion/${r.mealPlanId}`);
     } catch (e) {
       console.error("[Importar]", e);
       setMsg("Se ha cortado la conexión al guardar. Mira en Programas y Nutrición si se ha creado algo antes de repetirlo.");
     } finally {
-      setSaving(false);
+      if (!leaving) setSaving(false); // al salir, el botón sigue bloqueado: no se guarda dos veces
     }
   }
 

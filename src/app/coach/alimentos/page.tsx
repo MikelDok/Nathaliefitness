@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Apple, BookOpen, Clock, Plus, ScanBarcode, Search, X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import BarcodeScanner from "@/components/BarcodeScanner";
 import FoodSheet from "@/components/FoodSheet";
@@ -231,8 +232,8 @@ export default function Alimentos() {
     if (!del.confirm(food.id)) return;
     const sb = getSupabase();
     if (sb) {
-      const { error } = await sb.from("foods").delete().eq("id", food.id);
-      if (error) { console.error("[Alimentos]", error); setMsg("No se pudo borrar."); return; }
+      const failed = await deleteRow(sb, "foods", food.id);
+      if (failed) { setMsg(failed); return; }
     }
     setMine(mine.filter((f) => f.id !== food.id));
     setHistory(history.filter((h) => h.food.id !== food.id));

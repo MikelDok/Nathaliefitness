@@ -3,6 +3,7 @@
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import { BookOpen, BookmarkPlus, Camera, Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed, X } from "lucide-react";
@@ -262,8 +263,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     const sb = getSupabase();
     if (editing?.id === m.id) cancelEdit();
     if (!sb) { setMeals(meals.filter((x) => x.id !== m.id)); return; }
-    const { error } = await sb.from("meals").delete().eq("id", m.id);
-    if (error) { console.error("[Nutrición]", error); setMsg("No se pudo quitar la comida."); return; }
+    const failed = await deleteRow(sb, "meals", m.id);
+    if (failed) { setRowMsg({ id: m.id, text: failed }); return; }
     void removePhotoIfUnused(sb, m.photo_url);
     load();
   }

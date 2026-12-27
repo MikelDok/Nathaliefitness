@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, HelpCircle, Pencil } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import { EmptyState, ICON, PageHeader } from "@/components/ui";
@@ -101,8 +102,8 @@ export default function FaqsCoach() {
     if (!del.confirm(f.id)) return;
     const sb = getSupabase();
     if (!sb) return;
-    const { error } = await sb.from("faqs").delete().eq("id", f.id);
-    if (error) { setMsg("No se pudo borrar."); return; }
+    const failed = await deleteRow(sb, "faqs", f.id);
+    if (failed) { setMsg(failed); return; }
     setFaqs((fs) => fs.filter((x) => x.id !== f.id));
   }
 

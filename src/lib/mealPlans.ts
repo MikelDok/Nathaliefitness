@@ -6,6 +6,7 @@
 // para una clienta se activa sola si ella no tiene ninguno activo; si no,
 // queda "en preparación" hasta pulsar Activar.
 
+import { deleteRow } from "@/lib/deleteRow";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { removePhotoIfUnused } from "@/lib/recipes";
 
@@ -73,13 +74,13 @@ export async function activatePlan(sb: SupabaseClient, planId: string): Promise<
 /**
  * Borra un plan (sus comidas, en cascada). Después intenta borrar las
  * fotos de esas comidas: la policy de la 0020 solo borra las que ya no usa
- * ninguna otra comida ni receta.
+ * ninguna otra comida ni receta. Devuelve null o el motivo por el que no se borró.
  */
-export async function deletePlan(sb: SupabaseClient, planId: string): Promise<boolean> {
+export async function deletePlan(sb: SupabaseClient, planId: string): Promise<string | null> {
   const { data: ms } = await sb.from("meals").select("photo_url").eq("meal_plan_id", planId);
-  const { error } = await sb.from("meal_plans").delete().eq("id", planId);
-  if (error) { console.error("[Planes]", error); return false; }
+  const failed = await deleteRow(sb, "meal_plans", planId);
+  if (failed) return failed;
   const urls = [...new Set(((ms as { photo_url: string | null }[]) || []).map((m) => m.photo_url).filter(Boolean))];
   await Promise.all(urls.map((u) => removePhotoIfUnused(sb, u)));
-  return true;
+  return null;
 }

@@ -9,6 +9,7 @@ import {
   ArrowDown, ArrowUp, BookOpen, Check, Copy, Pencil, Plus, Search, X,
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import MacroFields from "@/components/MacroFields";
@@ -124,8 +125,8 @@ export default function Recetas() {
       setCats(cats.filter((x) => x.id !== c.id));
       setRecipes(recipes.map((r) => (r.category_id === c.id ? { ...r, category_id: null } : r)));
     } else {
-      const { error } = await sb.from("recipe_categories").delete().eq("id", c.id);
-      if (error) { console.error("[Recetas]", error); setCatMsg("No se pudo borrar la categoría."); return; }
+      const failed = await deleteRow(sb, "recipe_categories", c.id);
+      if (failed) { setCatMsg(failed); return; }
       void load();
     }
     if (categoryId === c.id) setCategoryId("");
@@ -225,8 +226,8 @@ export default function Recetas() {
     if (!r || !del.confirm(`rec:${r.id}`)) return;
     const sb = getSupabase();
     if (!sb) { setRecipes(recipes.filter((x) => x.id !== r.id)); close(); return; }
-    const { error } = await sb.from("recipes").delete().eq("id", r.id);
-    if (error) { console.error("[Recetas]", error); setMsg("No se pudo borrar la receta."); return; }
+    const failed = await deleteRow(sb, "recipes", r.id);
+    if (failed) { setMsg(failed); return; }
     // los planes que la usaron tienen su propia copia; la foto se queda si alguna comida la usa
     void removePhotoIfUnused(sb, r.photo_url);
     close();

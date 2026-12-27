@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ListVideo, Video } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import { deleteRow } from "@/lib/deleteRow";
 import { MUSCLE_GROUPS } from "@/lib/muscles";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
@@ -56,8 +57,8 @@ export default function Ejercicios() {
     if (!del.confirm(id)) return;
     const sb = getSupabase();
     if (!sb) return;
-    const { error } = await sb.from("exercises").delete().eq("id", id);
-    if (error) setMsg("No se pudo borrar: seguramente está usado en un programa.");
+    const failed = await deleteRow(sb, "exercises", id, "No se pudo borrar: está usado en un programa.");
+    if (failed) setMsg(failed);
     else load();
   }
 
