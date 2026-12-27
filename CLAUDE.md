@@ -91,7 +91,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   - **Borrados con doble toque**: `useConfirm` (`src/lib/useConfirm.ts`) +
     `DeleteButton`. El primer toque muestra "¿Borrar? Toca otra vez" y se
     desarma solo a los 3 s. Cualquier borrado nuevo debe usarlo (sin
-    `confirm()` del navegador).
+    `confirm()` del navegador), y `deleteRow` (`src/lib/deleteRow.ts`): la RLS
+    no da error si la sesión no puede borrar (responde con 0 filas), así que
+    sin comprobarlo la pantalla diría "borrado" sin serlo.
   - Piezas comunes en `src/components/ui.tsx`: `PageHeader` (eyebrow + h1 de
     32 px, flecha de volver y acción opcionales), `EmptyState` (icono lucide de
     32 px en muted + una línea, sin caja), `CheckDot` (check redondo relleno en
@@ -138,6 +140,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
 - **Modo demo**: sin variables de entorno, `getSupabase()` devuelve `null` y
   las pantallas usan `src/lib/demo-data.ts`. `NEXT_PUBLIC_REQUIRE_AUTH=false`
   fuerza la demo aunque haya Supabase (`src/lib/config.ts`).
+- La sesión se comparte entre pestañas del navegador: `CoachGate` cierra el
+  panel si en otra pestaña se entra con otra cuenta. Para probar clienta y
+  coach a la vez, una de las dos en una ventana de incógnito.
 - Protección de rutas en cliente: `AuthGate` (pestañas de clienta: sin sesión →
   `/login`, coach → `/coach`, clienta sin `profiles.onboarded_at` →
   `/bienvenida`; si esa consulta falla, no redirige) y `CoachGate` (panel). `homePath()` en
@@ -419,6 +424,9 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   - Ejercicios: se enlazan solos si el nombre es igual al de la biblioteca;
     los parecidos solo se sugieren y el resto se crea sin vídeo.
   - Las semanas del programa repiten los días del documento.
+  - Al guardar se abre el programa creado (o el plan, si no hay programa); con
+    avisos, se queda en la pantalla para leerlos. En las listas, lo creado en
+    las últimas 24 h lleva la etiqueta "Nuevo" (`isNew`, `src/lib/dates.ts`).
   - Pruebas: `node scripts/probar-importar.mjs` y, para ver qué se lee de un
     PDF, `node scripts/leer-documento.mjs plan.pdf`. No subir PDF de
     clientas al repositorio.
@@ -628,15 +636,17 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0026 | Base común de alimentos: 758 genéricos del BLS 4.0 (`source = 'bls'`, `coach_id` null) y `bls` en el check de `foods.source`. **Pendiente de aplicar** |
 
-| 0027 | Indicaciones del plan de comidas: `meal_plans.notes` y `duplicate_meal_plan` las copia. **Pendiente de aplicar** |
+| 0027 | Indicaciones del plan de comidas: `meal_plans.notes` y `duplicate_meal_plan` las copia. Aplicada (diciembre 2026) |
 
-**La siguiente es `0028_…`.**
+| 0028 | Solo una entrenadora crea contenido: `is_coach()` en las policies de la coach de `leads`, `exercises`, `programs`, `program_exercises`, `meal_plans`, `meals` y `faqs`. **Pendiente de aplicar** |
+
+**La siguiente es `0029_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0027): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0028): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
