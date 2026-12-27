@@ -164,6 +164,7 @@ src/app/
     clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /informe imprimible)
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
     alimentos/           Base de alimentos (historial, búsqueda, escáner)
+    importar/            Subir el PDF de una clienta → programa + plan de comidas
     sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
                          BarcodeScanner, PasswordForm, ChangePassword, …
@@ -397,6 +398,32 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   las muestra y edita. El título del plan lo ve la clienta, así que no debe
   llevar kcal. Las comidas se editan con el lápiz de cada fila (mismo
   formulario lateral; conserva plan, semana y día).
+- **Importar el PDF de una clienta** (`/coach/importar`, desde Programas y
+  Nutrición, "Subir documento"): lee el formato habitual de Nathalie (tabla
+  LUNES…DOMINGO, consejos y tablas "DÍA n · SERIES · REPETICIONES ·
+  DESCANSO") y crea un programa y un plan de comidas normales, editables.
+  Sin IA y sin subir el archivo: `pdfjs-dist` (carga diferida, build
+  `legacy`) en el navegador.
+  - `src/lib/pdfPages.ts` saca texto con posición y bordes de las tablas;
+    `src/lib/importPlan.ts` (puro) lo interpreta; `src/lib/importSave.ts`
+    guarda (si algo falla, borra lo creado) y la pantalla deja revisar antes.
+  - **Nada se inventa ni se pierde**: "FALLO" → esquema `4 x fallo`
+    (`parseScheme` da `count` y salen 4 filas en el detalle); "NECESARIO" →
+    `rest_seconds` null + nota; "10-12/10-12" en 3 series → 3 series de
+    10-12 con nota de un lado y el otro, con aviso; texto fuera de las
+    tablas → indicaciones. Las franjas no vienen escritas: se suponen por
+    nº de filas y se pueden cambiar. El texto dentro de imágenes no se lee
+    (el fijo de Nathalie está en `TRAINING_TIPS`).
+  - Ejercicios: se enlazan solos si el nombre es igual al de la biblioteca;
+    los parecidos solo se sugieren y el resto se crea sin vídeo.
+  - Las semanas del programa repiten los días del documento.
+  - Pruebas: `node scripts/probar-importar.mjs` y, para ver qué se lee de un
+    PDF, `node scripts/leer-documento.mjs plan.pdf`. No subir PDF de
+    clientas al repositorio.
+- **Indicaciones generales** (`components/PlanNotes.tsx`): `programs.notes` y
+  `meal_plans.notes` (0027). La coach las edita en los dos editores; la
+  clienta las ve plegadas en Entreno y Nutrición. Las de `meal_plans` se leen
+  en una consulta aparte, para que sin la 0027 el plan se siga viendo.
 - **Orden de los macros (regla global)**: siempre **Proteína · Grasa ·
   Hidratos**, con las kcal delante si aparecen ("370 kcal · P 13,2 · G 6,7 ·
   C 59,5"). Vale para formularios (`MacroFields`), listas, fichas y totales.
@@ -599,13 +626,15 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0026 | Base común de alimentos: 758 genéricos del BLS 4.0 (`source = 'bls'`, `coach_id` null) y `bls` en el check de `foods.source`. **Pendiente de aplicar** |
 
-**La siguiente es `0027_…`.**
+| 0027 | Indicaciones del plan de comidas: `meal_plans.notes` y `duplicate_meal_plan` las copia. **Pendiente de aplicar** |
+
+**La siguiente es `0028_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0026): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0027): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
