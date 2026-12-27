@@ -36,10 +36,17 @@ check("lo de siempre no cambia", ["15 min", "4x10", "4 x 6-10", "8/8/6", "10 min
 // ---------- comidas ----------
 check("título, ingredientes partidos en dos líneas y nota", parseMealCell(["GNOCCHIS CON CARNE", "PICADA", "- 100 g de gnocchis", "- 150 gr carne picada de", "ternera", "*canela al", "gusto"]),
   { name: "Gnocchis con carne picada", derivedName: false, ingredients: ["100 g gnocchis", "150 g carne picada de ternera"], instructions: "Canela al gusto" });
-check("sin título", parseMealCell(["- 1 pan wasa", "- 31,25 g lomo embuchado"]).name, "Pan wasa y lomo embuchado");
+check("sin título", parseMealCell(["- 1 pan wasa", "- 31,25 g lomo embuchado"]).name, "Pan wasa con lomo embuchado");
 check("comida libre", parseMealCell(["Elige la comida que", "quieras."]), { name: "Elige la comida que quieras.", derivedName: false, ingredients: [], instructions: null });
 check("celda vacía", parseMealCell([" "]), null);
-check("nombre sin cantidades", nameFromIngredients(["30 g proteína en polvo", "200 ml bebida de almendra 0%", "1 yogur (125 g)"]), "Proteína en polvo, bebida de almendra 0% y yogur");
+check("nombres propuestos", [
+  ["30 g proteína en polvo", "200 ml bebida de almendra 0%", "15 g nuez"], ["mandarina", "15 g almendra"],
+  ["100 g fiambre de pollo o pavo 92%", "1 plátano"], ["1 yogur (125 g)"], ["1 kiwi", "2 huevos", "pan", "café"],
+  ["30 g proteína en polvo", "1 plátano"],
+].map(nameFromIngredients), [
+  "Batido de proteína con nueces", "Mandarina con almendras", "Fiambre de pollo o pavo con plátano", "Yogur", "Kiwi con huevos y pan",
+  "Proteína en polvo con plátano",
+]);
 check("mayúsculas", [sentence("CURL DE BÍCEPS BARRA Z"), sentence("Ya escrito Así")], ["Curl de bíceps barra Z", "Ya escrito Así"]);
 
 // ---------- grupo muscular y biblioteca ----------
@@ -92,7 +99,7 @@ const plan = parseDocument([comidas, consejos, entreno, sigue]);
 check("comidas: 21 celdas menos la vacía", plan.meals.length, 20);
 check("franjas supuestas", [plan.slots, plan.slotsFromDoc], [["Desayuno", "Comida", "Cena"], false]);
 check("cada comida, en su día y fila", plan.meals.filter((x) => x.day === 7).map((x) => [x.row, x.name, x.instructions]),
-  [[0, "Tortitas", null], [1, "Arroz y pollo", null], [2, "Libre", "Menos de 900 kcal"]]);
+  [[0, "Tortitas", null], [1, "Arroz con pollo", null], [2, "Libre", "Menos de 900 kcal"]]);
 check("consejos de nutrición", plan.mealNotes, "Hidratación: bebe agua durante el día.\n\nDescansa bien.");
 check("días y ejercicios", plan.days.map((d) => [d.title, d.exercises.map((e) => [e.name, e.scheme, e.rest])]), [
   ["Glúteo + femoral", [["Hip thrust", "8-10/8-10/8-10/8-10", 120], ["Prensa", "10/10/10", null]]],

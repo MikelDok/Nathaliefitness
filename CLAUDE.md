@@ -412,7 +412,9 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
     `rest_seconds` null + nota; "10-12/10-12" en 3 series → 3 series de
     10-12 con nota de un lado y el otro, con aviso; texto fuera de las
     tablas → indicaciones. Las franjas no vienen escritas: se suponen por
-    nº de filas y se pueden cambiar. El texto dentro de imágenes no se lee
+    nº de filas y se pueden cambiar. Las comidas sin título
+    reciben un nombre por sus alimentos (`nameFromIngredients`, reglas
+    fijas), editable al revisar. El texto dentro de imágenes no se lee
     (el fijo de Nathalie está en `TRAINING_TIPS`).
   - Ejercicios: se enlazan solos si el nombre es igual al de la biblioteca;
     los parecidos solo se sugieren y el resto se crea sin vídeo.

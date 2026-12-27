@@ -124,10 +124,26 @@ const QTY = /^\d+(?:[.,]\d+)?\s*(?:(?:g|kg|ml|l|uds?|cdas?|cdtas?)\b\.?\s*)?(?:d
 const cleanIngredient = (s: string) =>
   s.replace(/^(\d+(?:[.,]\d+)?)\s*(?:grs?|g)\.?\s+(?:de\s+)?/i, "$1 g ").trim();
 
-/** Nombre a partir de los ingredientes, sin cantidades: "Pan wasa y lomo embuchado". */
+/** "15 g nuez" se lee mejor como "nueces" en el nombre del plato. */
+const PLURAL: Record<string, string> = {
+  nuez: "nueces", almendra: "almendras", avellana: "avellanas", anacardo: "anacardos",
+  cacahuete: "cacahuetes", pistacho: "pistachos", arandano: "arándanos", fresa: "fresas",
+};
+
+/**
+ * Propone un nombre para una comida sin título, solo con sus alimentos
+ * (reglas fijas, sin IA): "Pan wasa con lomo embuchado", "Batido de proteína
+ * con nueces". Como mucho tres; la lista de ingredientes va siempre completa.
+ */
 export function nameFromIngredients(list: string[]): string {
-  const names = list.map((i) => i.replace(QTY, "").replace(/\s*\([^)]*\)/g, "").trim()).filter(Boolean);
-  const text = names.length > 1 ? `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}` : names[0] ?? "";
+  let names = list.map((i) => i.replace(QTY, "").replace(/\s*\([^)]*\)/g, "").replace(/\s*\d+(?:[.,]\d+)?\s*%/g, "").trim())
+    .filter(Boolean).map((n) => PLURAL[normalize(n)] ?? n);
+  // proteína en polvo + bebida o leche = batido
+  const powder = names.find((n) => /proteina en polvo|^whey|proteina whey/.test(normalize(n)));
+  const drink = names.find((n) => /^(bebida|leche|agua)\b/.test(normalize(n)));
+  if (powder && drink) names = ["batido de proteína", ...names.filter((n) => n !== powder && n !== drink)];
+  names = names.slice(0, 3);
+  const text = names.length > 1 ? `${names[0]} con ${names.slice(1).join(" y ")}` : names[0] ?? "";
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

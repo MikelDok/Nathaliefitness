@@ -44,6 +44,8 @@ export default function Importar() {
   const [plan, setPlan] = useState<ParsedPlan | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
   const [slots, setSlots] = useState<string[]>([]);
+  /** nombres propuestos para las comidas sin título: propuesto → el que deja la coach */
+  const [names, setNames] = useState<Record<string, string>>({});
 
   const [dest, setDest] = useState("");
   const [active, setActive] = useState<Active | null>(null);
@@ -122,6 +124,7 @@ export default function Importar() {
         };
       })));
       setSlots(parsed.slots);
+      setNames(Object.fromEntries(parsed.meals.filter((m) => m.derivedName).map((m) => [m.name, m.name])));
       setTrainingNotes(parsed.trainingNotes); setMealNotes(parsed.mealNotes);
       setProgramTitle(`Entrenamiento · ${monthName()}`); setMealTitle(`Nutrición · ${monthName()}`);
       setWithProgram(parsed.days.length > 0); setWithMeals(parsed.meals.length > 0);
@@ -141,6 +144,7 @@ export default function Importar() {
   const newCount = useMemo(
     () => new Set(rows.filter((r) => !r.exerciseId).map((r) => r.name.toLowerCase())).size, [rows]);
   const client = clients.find((c) => c.id === dest);
+  const mealName = (m: ParsedPlan["meals"][number]) => (m.derivedName && names[m.name]?.trim()) || m.name;
   const duplicateSlots = new Set(slots).size !== slots.length;
 
   async function save() {
@@ -159,7 +163,7 @@ export default function Importar() {
         program: withProgram
           ? { title: programTitle, weeks, days: plan.days.length, notes: trainingNotes, rows } : null,
         mealPlan: withMeals
-          ? { title: mealTitle, weeks: plan.mealWeeks, notes: mealNotes, slots, meals: plan.meals } : null,
+          ? { title: mealTitle, weeks: plan.mealWeeks, notes: mealNotes, slots, meals: plan.meals.map((m) => ({ ...m, name: mealName(m) })) } : null,
       });
       if (r.ok) { setDone(r); setPlan(null); window.scrollTo({ top: 0 }); } else setMsg(r.error);
     } catch (e) {
@@ -171,7 +175,7 @@ export default function Importar() {
   }
 
   const dayMeals = plan
-    ? sortBySlot(plan.meals.filter((m) => m.week === week && m.day === day).map((m) => ({ ...m, slot: slots[m.row] ?? "Comida" })))
+    ? sortBySlot(plan.meals.filter((m) => m.week === week && m.day === day).map((m) => ({ ...m, name: mealName(m), slot: slots[m.row] ?? "Comida" })))
     : [];
 
   return (
@@ -319,6 +323,18 @@ export default function Importar() {
                       </div>
                       {duplicateSlots && <p className="text-xs text-danger">Hay dos filas con la misma comida.</p>}
                     </div>
+                    {Object.keys(names).length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-muted">
+                          Comidas sin nombre en el documento. Te propongo uno por sus alimentos, cámbialo si quieres:
+                        </p>
+                        {Object.keys(names).map((k) => (
+                          <input key={k} value={names[k]} placeholder={k} aria-label={`Nombre para ${k}`}
+                            onChange={(e) => setNames({ ...names, [k]: e.target.value })}
+                            className="field px-3 py-2 text-sm" />
+                        ))}
+                      </div>
+                    )}
                     {plan.mealWeeks > 1 && (
                       <div className="flex flex-wrap gap-1" role="group" aria-label="Semanas">
                         {Array.from({ length: plan.mealWeeks }, (_, i) => i + 1).map((w) => (
