@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ChevronDown, Salad, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
 import { DishThumb } from "@/components/RecipePhoto";
+import PlanNotes from "@/components/PlanNotes";
 
 // Decisión de Nathalie: la clienta no ve kcal ni macros (para todas, sin
 // opción por clienta). Siguen en la base y en el panel de la coach.
@@ -69,7 +70,7 @@ function MealList({ meals }: { meals: Meal[] }) {
                 {m.instructions && (
                   <div>
                     <p className="eyebrow">Instrucciones</p>
-                    <p className="mt-1 text-xs text-muted">{m.instructions}</p>
+                    <p className="mt-1 whitespace-pre-line text-xs text-muted">{m.instructions}</p>
                   </div>
                 )}
               </div>
@@ -84,6 +85,7 @@ function MealList({ meals }: { meals: Meal[] }) {
 export default function Nutricion() {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
+  const [notes, setNotes] = useState<string | null>(null);
   const [week, setWeek] = useState(1);
   const [day, setDay] = useState(1);
   const [loading, setLoading] = useState(requireAuth);
@@ -104,6 +106,9 @@ export default function Nutricion() {
         .maybeSingle();
       if (!p) { setLoading(false); return; }
       setPlan(p);
+      // aparte: sin la 0027 esta consulta falla y el plan se ve igual
+      sb.from("meal_plans").select("notes").eq("id", p.id).maybeSingle()
+        .then(({ data }) => setNotes((data as { notes: string | null } | null)?.notes ?? null));
       // con fecha de inicio, la semana que toca hoy; si no, la 1
       const w = currentWeek(p.starts_on, p.weeks || 1);
       setWeek(w);
@@ -182,6 +187,7 @@ export default function Nutricion() {
           ) : (
             <MealList key={`${week}-${day}`} meals={dayMeals} />
           )}
+          <PlanNotes text={notes} />
         </>
       )}
 

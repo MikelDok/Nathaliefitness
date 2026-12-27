@@ -7,6 +7,7 @@ import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import { BookOpen, BookmarkPlus, Camera, Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed, X } from "lucide-react";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
+import { NotesEditor } from "@/components/PlanNotes";
 import MacroFields from "@/components/MacroFields";
 import { DishThumb, PhotoField, usePhotoDraft } from "@/components/RecipePhoto";
 import { demo, demoRecipeLibrary } from "@/lib/demo-data";
@@ -599,6 +600,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
             <button onClick={savePlan} className="btn-primary w-full">Guardar planificación</button>
             {planMsg && <p className="text-xs text-accent">{planMsg}</p>}
           </section>
+
+          <NotesEditor table="meal_plans" id={id} />
         </div>
       </div>
     </main>

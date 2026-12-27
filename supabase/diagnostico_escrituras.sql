@@ -424,6 +424,13 @@ begin
              and (select count(*) from meals m where m.meal_plan_id = p.id and m.photo_url is not null and m.instructions = 'Tostar') = 2$q$,
           M || ' (copia)')));
 
+    -- indicaciones (0027): se guardan y se copian al duplicar
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: indicaciones para la clienta (guardar y duplicar)', 's', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, null, %L)$q$, co, M),
+        format($q$update meal_plans set notes = 'Bebe agua' where title = %L$q$, M),
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), null, %L)$q$, M, M || ' (copia)'),
+        format($q$select 1 from meal_plans where title = %L and notes = 'Bebe agua'$q$, M || ' (copia)')));
+
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Planes: asignar plantilla a la clienta sin plan activo (se activa sola)',
       'prep', jsonb_build_array(
         format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),

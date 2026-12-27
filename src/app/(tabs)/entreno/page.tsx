@@ -9,6 +9,7 @@ import { localDay } from "@/lib/dates";
 import { demo } from "@/lib/demo-data";
 import { CheckDot, EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import MuscleDay from "@/components/MuscleDay";
+import PlanNotes from "@/components/PlanNotes";
 import { allDrafts, flushDrafts, toSets } from "@/lib/logDraft";
 import { schemeShort } from "@/lib/scheme";
 
@@ -19,7 +20,7 @@ const guiaLink = (
   </Link>
 );
 
-type Program = { id: string; title: string; weeks: number; days_per_week: number };
+type Program = { id: string; title: string; weeks: number; days_per_week: number; notes: string | null };
 type Row = {
   id: string; week: number; day: number; position: number;
   set_scheme: string; set_type: string | null; coach_notes: string | null;
@@ -68,7 +69,7 @@ export default function Entreno() {
       // ninguno (datos antiguos), cae al más reciente por created_at
       const { data: p } = await sb
         .from("programs")
-        .select("id,title,weeks,days_per_week")
+        .select("id,title,weeks,days_per_week,notes")
         .eq("client_id", uid)
         .order("is_active", { ascending: false })
         .order("created_at", { ascending: false })
@@ -184,6 +185,8 @@ export default function Entreno() {
           </ul>
         </section>
       )}
+
+      <PlanNotes text={program.notes} />
     </main>
   );
 }

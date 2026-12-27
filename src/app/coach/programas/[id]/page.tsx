@@ -8,6 +8,7 @@ import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, MessageSquareText, Plu
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { PLAN_SELECT, WEEKDAYS } from "@/lib/agenda";
 import { DEFAULT_DRAFT, schemeShort } from "@/lib/scheme";
+import { NotesEditor } from "@/components/PlanNotes";
 import SchemeEditor, { fieldsFrom, schemeOf, type PlanFields } from "@/components/SchemeEditor";
 
 type Program = {
@@ -391,6 +392,8 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
             <button onClick={savePlan} className="btn-primary w-full">Guardar planificación</button>
             {planMsg && <p className="text-xs text-accent">{planMsg}</p>}
           </section>
+
+          <NotesEditor table="programs" id={id} />
         </div>
       </div>
     </main>
