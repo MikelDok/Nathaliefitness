@@ -3,6 +3,7 @@
 
 import type { Measurement } from "@/lib/measurements";
 import type { Recipe, RecipeCategory } from "@/lib/recipes";
+import type { FoodUse, SavedFood } from "@/lib/foods";
 import type { PlanSummary } from "@/lib/mealPlans";
 import type { ReviewRow } from "@/lib/reviews";
 import { toDay, type LoadLog } from "@/lib/progress";
@@ -210,4 +211,24 @@ export function demoReviews(): ReviewRow[] {
     { client_id: "demo-c2", full_name: "Marta", review_every_days: 14, last_review: daysAgo(17), created_at: ago(90) },
     { client_id: "demo-c3", full_name: "Sofía", review_every_days: 7, last_review: null, created_at: ago(2) },
   ];
+}
+
+/** Alimentos e historial de ejemplo (valores orientativos de etiqueta, por 100 g). */
+export function demoFoods(): { foods: SavedFood[]; history: FoodUse[] } {
+  const food = (id: string, source: SavedFood["source"], name: string, brand: string | null,
+    kcal: number, protein_g: number, fat_g: number, carbs_g: number, source_ref: string | null = null): SavedFood =>
+    ({ id, coach_id: null, source, source_ref, name, brand, kcal, protein_g, fat_g, carbs_g });
+  const foods = [
+    food("f1", "propio", "Pechuga de pollo", null, 110, 23, 1.5, 0),
+    food("f2", "propio", "Arroz basmati crudo", null, 350, 8, 0.8, 77.5),
+    food("f3", "off", "Copos de avena", "Marca de ejemplo", 370, 13.2, 6.7, 59.5, "20000004"),
+    food("f4", "off", "Yogur griego 0 %", "Marca de ejemplo", 57, 10, 0.2, 3.8, "20000011"),
+  ];
+  const uses: [number, number][] = [[2, 40], [0, 150], [3, 125]];
+  return {
+    foods,
+    history: uses.map(([i, grams], k) => ({
+      food: foods[i], grams, last_used_at: new Date(Date.now() - (k + 1) * 3600000).toISOString(),
+    })),
+  };
 }

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BookOpen, Dumbbell, HelpCircle, LayoutDashboard, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
+  Apple, BookOpen, Dumbbell, HelpCircle, LayoutDashboard, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
   type LucideIcon,
 } from "lucide-react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -26,6 +26,7 @@ const nav: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/coach/faqs", label: "FAQs", Icon: HelpCircle },
   { href: "/coach/mensajes", label: "Mensajes", Icon: MessageCircle },
   { href: "/coach/recetas", label: "Recetas", Icon: BookOpen },
+  { href: "/coach/alimentos", label: "Alimentos", Icon: Apple },
 ];
 
 /** Contador de no leídos sobre la pestaña Mensajes (dorado; sobre la pestaña activa, en ink, invertido). */
