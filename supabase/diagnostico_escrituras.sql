@@ -545,6 +545,15 @@ begin
         format($q$delete from meal_plans where client_id = %L$q$, cl)));
 
     -- lo que la clienta NO debe poder hacer
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Contenido: la clienta NO crea ejercicios', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into exercises (coach_id, name, muscle_group) values (%L, %L, 'Core')$q$, cl, M)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Contenido: la clienta NO crea programas', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into programs (coach_id, title, is_template) values (%L, %L, true)$q$, cl, M)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Contenido: la clienta NO crea planes de comida', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into meal_plans (coach_id, title) values (%L, %L)$q$, cl, M)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Contenido: la clienta NO crea FAQs', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into faqs (coach_id, question, answer) values (%L, %L, %L)$q$, cl, M, M)));
+
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO lee recetas ni categorías', 'neg', true,
       'prep', jsonb_build_array(
         format($q$insert into recipe_categories (coach_id, name) values (%L, %L)$q$, co, M),
