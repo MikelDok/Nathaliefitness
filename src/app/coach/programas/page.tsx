@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Copy, LayoutTemplate, Dumbbell } from "lucide-react";
+import { Copy, FileUp, LayoutTemplate, Dumbbell } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
@@ -81,6 +81,8 @@ export default function Programas() {
       ? `${source.title} (plantilla)`
       : source.title;
 
+    // las indicaciones para la clienta también se copian
+    const { data: src } = await sb.from("programs").select("notes").eq("id", source.id).maybeSingle();
     const { data: np, error: e1 } = await sb.from("programs").insert({
       coach_id: u.user!.id,
       client_id: asTemplate ? null : target,
@@ -88,6 +90,7 @@ export default function Programas() {
       weeks: source.weeks,
       days_per_week: source.days_per_week,
       is_template: asTemplate,
+      notes: src?.notes ?? null,
     }).select("id").single();
     if (e1 || !np) { setBusy(false); setMsg("No se pudo crear la copia."); return; }
 
@@ -201,7 +204,12 @@ export default function Programas() {
 
   return (
     <main className="space-y-8">
-      <PageHeader eyebrow="Entrenamiento" title="Programas" />
+      <PageHeader eyebrow="Entrenamiento" title="Programas"
+        right={
+          <Link href="/coach/importar" className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
+            <FileUp size={16} strokeWidth={1.75} aria-hidden /> Subir documento
+          </Link>
+        } />
 
       {msg && <p role="status" className="rounded-xl bg-accent/15 p-3 text-xs">{msg}</p>}
 

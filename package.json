@@ -12,6 +12,7 @@
     "@zxing/browser": "^0.2.1",
     "lucide-react": "^1.68.0",
     "next": "16.4.6",
+    "pdfjs-dist": "6.5.438",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-muscle-highlighter": "^1.2.0",

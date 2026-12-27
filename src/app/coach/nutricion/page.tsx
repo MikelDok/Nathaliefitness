@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Copy, LayoutTemplate, Salad } from "lucide-react";
+import { ChevronRight, Copy, FileUp, LayoutTemplate, Salad } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
@@ -226,7 +226,12 @@ export default function NutricionCoach() {
 
   return (
     <main className="space-y-8">
-      <PageHeader eyebrow="Nutrición" title="Planes de comida" />
+      <PageHeader eyebrow="Nutrición" title="Planes de comida"
+        right={
+          <Link href="/coach/importar" className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
+            <FileUp size={16} strokeWidth={1.75} aria-hidden /> Subir documento
+          </Link>
+        } />
 
       {msg && <p role="status" className="rounded-xl bg-accent/15 p-3 text-xs">{msg}</p>}
 
