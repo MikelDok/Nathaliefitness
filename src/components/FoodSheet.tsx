@@ -98,8 +98,12 @@ export default function FoodSheet({ food, initialGrams, saving, message, onSave,
           {food.source === "off" && food.source_ref ? (
             <a href={`https://es.openfoodfacts.org/product/${encodeURIComponent(food.source_ref)}`} target="_blank" rel="noopener noreferrer"
               className="text-accent underline">{SOURCE_LABEL.off}</a>
+          ) : food.source === "bls" ? (
+            <a href="https://doi.org/10.25826/Data20251217-134202-0" target="_blank" rel="noopener noreferrer"
+              className="text-accent underline">{SOURCE_LABEL.bls}</a>
           ) : SOURCE_LABEL[food.source]}
           {food.source === "off" && " (licencia ODbL)"}
+          {food.source === "bls" && " (CC BY 4.0; nombre traducido)"}
         </p>
       </div>
     </form>

@@ -60,3 +60,15 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Bundeslebensmittelschlüssel (BLS) 4.0
+
+Los valores nutricionales de los alimentos genéricos proceden de: Max
+Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0.
+https://doi.org/10.25826/Data20251217-134202-0
+
+Licencia Creative Commons Atribución 4.0 (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/deed.es
+
+Cambios realizados: selección de alimentos, nombres traducidos al español y
+valores redondeados a un decimal.

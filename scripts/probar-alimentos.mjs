@@ -67,6 +67,9 @@ check("palabras sin tildes ni comodines", searchWords("  Plátano, 0% (PIÑA)_*"
 check("orden: empieza por lo escrito, luego más corto",
   rankFoods([{ name: "Mermelada de plátano" }, { name: "Plátano macho" }, { name: "Plátano" }], "platano").map((f) => f.name),
   ["Plátano", "Plátano macho", "Mermelada de plátano"]);
+check("orden: palabra entera antes que un trozo de otra",
+  rankFoods([{ name: "Repollo" }, { name: "Pechuga de pollo, cruda" }, { name: "Pollo asado" }], "pollo").map((f) => f.name),
+  ["Pollo asado", "Pechuga de pollo, cruda", "Repollo"]);
 check("título con y sin marca", [foodTitle({ name: "Avena", brand: "Quaker" }), foodTitle({ name: "Avena", brand: null })], ["Avena (Quaker)", "Avena"]);
 
 console.log(`${ok}/${ok + fallos} casos OK`);

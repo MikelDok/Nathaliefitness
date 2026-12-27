@@ -223,6 +223,7 @@ export function demoFoods(): { foods: SavedFood[]; history: FoodUse[] } {
     food("f2", "propio", "Arroz basmati crudo", null, 350, 8, 0.8, 77.5),
     food("f3", "off", "Copos de avena", "Marca de ejemplo", 370, 13.2, 6.7, 59.5, "20000004"),
     food("f4", "off", "Yogur griego 0 %", "Marca de ejemplo", 57, 10, 0.2, 3.8, "20000011"),
+    food("f5", "bls", "Lentejas cocidas", null, 119, 9.1, 0.7, 15.5, "H730132"),
   ];
   const uses: [number, number][] = [[2, 40], [0, 150], [3, 125]];
   return {

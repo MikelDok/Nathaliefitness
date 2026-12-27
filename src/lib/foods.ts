@@ -8,7 +8,7 @@ import { round1 } from "@/lib/numbers";
 import { normalize } from "@/lib/text";
 
 export type Macros = { kcal: number; protein_g: number; fat_g: number; carbs_g: number };
-export type FoodSource = "bedca" | "off" | "propio";
+export type FoodSource = "bls" | "bedca" | "off" | "propio";
 /** Alimento sin guardar (id null: producto de OFF aún no usado) o de la base. Valores por 100 g. */
 export type Food = Macros & {
   id: string | null; coach_id: string | null; source: FoodSource; source_ref: string | null;
@@ -20,7 +20,7 @@ export type FoodUse = { food: SavedFood; grams: number; last_used_at: string };
 export const FOOD_SELECT = "id,coach_id,source,source_ref,name,brand,kcal,protein_g,fat_g,carbs_g";
 
 export const SOURCE_LABEL: Record<FoodSource, string> = {
-  bedca: "BEDCA (AESAN)", off: "Open Food Facts", propio: "Mis alimentos",
+  bls: "BLS 4.0, Max Rubner-Institut", bedca: "BEDCA (AESAN)", off: "Open Food Facts", propio: "Mis alimentos",
 };
 
 export const foodTitle = (f: Pick<Food, "name" | "brand">) => (f.brand ? `${f.name} (${f.brand})` : f.name);
@@ -136,10 +136,13 @@ export const lookupOff = (sb: SupabaseClient, code: string) =>
 /** Palabras de la búsqueda, normalizadas y sin comodines de SQL. */
 export const searchWords = (q: string) => normalize(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
-/** Primero los que empiezan por lo escrito; después, los nombres más cortos. */
+/** Primero los que empiezan por lo escrito, luego los que lo llevan al empezar una palabra ("pollo" antes en "Caldo de pollo" que en "Repollo"); a igualdad, los nombres más cortos. */
 export function rankFoods<T extends Food>(foods: T[], q: string): T[] {
   const first = searchWords(q)[0] || "";
-  const starts = (f: Food) => (normalize(f.name).startsWith(first) ? 0 : 1);
+  const starts = (f: Food) => {
+    const name = normalize(f.name);
+    return name.startsWith(first) ? 0 : searchWords(name).some((w) => w.startsWith(first)) ? 1 : 2;
+  };
   return [...foods].sort((a, b) => starts(a) - starts(b) || a.name.length - b.name.length || a.name.localeCompare(b.name, "es"));
 }
 
