@@ -719,8 +719,15 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
 - **Alimentos genéricos (base común de `foods`)**: sin importar. BEDCA (969
   alimentos) no tiene descarga oficial y sus condiciones piden autorización
   expresa de AESAN/BEDCA para usos comerciales en formato electrónico: no
-  importarla sin ese permiso. Alternativas: CIQUAL (Francia) o USDA. Si se
-  importa otra fuente, ampliar el check de `foods.source` y `SOURCE_LABEL`.
+  importarla sin ese permiso. Fuentes con reutilización comercial
+  permitida (comprobado en diciembre 2026), sin importar todavía:
+  **AESAN, productos comercializados en 2022** (~27.500 con EAN, en español;
+  aviso legal de aesan.gob.es: citar fuente y fecha, no desnaturalizar) y
+  **BLS 4.0** (7.140 genéricos, alemán e inglés, CC BY 4.0, citar al Max
+  Rubner-Institut). Ojo con USDA: sus hidratos incluyen la fibra. MyFitnessPal
+  y FatSecret no valen (prohibido extraer datos / España solo de pago).
+  Al importar, ampliar el check de `foods.source`, `SOURCE_LABEL` y
+  `findByCode`.
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
 - **PDF del plan** (entreno/nutrición) para enviar o descargar.
