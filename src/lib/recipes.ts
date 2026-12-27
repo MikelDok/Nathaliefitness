@@ -62,7 +62,7 @@ export function groupRecipes(categories: RecipeCategory[], recipes: Recipe[]): R
 }
 
 /** Búsqueda por nombre sin distinguir mayúsculas ni tildes. */
-export const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export { normalize } from "@/lib/text";
 
 // ---------- Fotos (bucket público recipe-photos) ----------
 
