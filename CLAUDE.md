@@ -81,8 +81,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     impresa de la compra siguen en papel blanco con hex (solo heredan la
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
-    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 8
-    pestañas (la última, Recetas); Mensajes lleva el contador de no leídos.
+    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 9
+    pestañas (las últimas, Recetas y Alimentos); Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -126,8 +126,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
 - Sin tests ni ESLint configurados. Verificación: `npm run build` + probar en
   `npm run dev`. Pruebas en script: `node scripts/probar-categorias.mjs`
   (categorías de la lista de la compra), `node scripts/probar-revisiones.mjs`
-  (fechas de las revisiones) y `node scripts/probar-push.mjs` (envío de
-  avisos push, sin red ni datos reales).
+  (fechas de las revisiones), `node scripts/probar-push.mjs` (envío de
+  avisos push, sin red ni datos reales) y `node scripts/probar-alimentos.mjs`
+  (macros por gramos y productos de Open Food Facts).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -162,6 +163,7 @@ src/app/
     page.tsx             Panel (lista de clientas)
     clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /informe imprimible)
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
+    alimentos/           Base de alimentos (historial, búsqueda, escáner)
     sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
                          BarcodeScanner, PasswordForm, ChangePassword, …
@@ -395,6 +397,34 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   las muestra y edita. El título del plan lo ve la clienta, así que no debe
   llevar kcal. Las comidas se editan con el lápiz de cada fila (mismo
   formulario lateral; conserva plan, semana y día).
+- **Orden de los macros (regla global)**: siempre **Proteína · Grasa ·
+  Hidratos**, con las kcal delante si aparecen ("370 kcal · P 13,2 · G 6,7 ·
+  C 59,5"). Vale para formularios (`MacroFields`), listas, fichas y totales.
+- **Base de alimentos** (0025, `/coach/alimentos`, solo la coach; las
+  clientas no leen nada). Todo en gramos y 4 valores **por 100 g**: kcal,
+  proteína, grasa, hidratos. Lógica en `src/lib/foods.ts` (`macrosFor`,
+  búsqueda, historial), ficha reutilizable en `components/FoodSheet.tsx`.
+  - `foods`: `coach_id` null = base común importada (solo lectura; hoy
+    vacía, ver Pendientes); con `coach_id`, los suyos: `propio` (a mano, los
+    edita y borra) u `off` (Open Food Facts). `source_ref` = código de
+    barras o id de BEDCA. Índice único (`source`, `source_ref`): con una
+    segunda coach habría que añadirle `coach_id`, o no podría guardar un
+    producto que ya tenga la primera. `search_text` (generada, sin tildes)
+    es donde se busca.
+  - `food_usage`: historial por alimento y franja (`slot` '' = sin franja).
+    Se apunta con la RPC `register_food_use`. Borrar un alimento borra su
+    historial. Guardar en la ficha solo apunta el uso; el editor del día
+    (encargo 11) lo conectará a la dieta.
+  - **Open Food Facts**: va por `/api/alimentos` (`src/lib/offServer.ts`,
+    solo coaches) porque el navegador no deja fijar el `User-Agent` que
+    piden. Límites: 10 búsquedas y 15 fichas por minuto e IP, y **prohíben
+    buscar mientras se teclea**: la base propia se busca al teclear (300 ms)
+    y OFF solo con Intro o el botón. No cambiarlo. Texto →
+    `search.openfoodfacts.org` filtrado a España (`cgi/search.pl` da 503 a
+    menudo); código → `api/v2/product`. Se descartan los productos sin los
+    4 valores o con valores imposibles. Se guardan en `foods` la primera vez
+    que se usan. Licencia ODbL: la ficha cita y enlaza la fuente.
+  - Prueba: `node scripts/probar-alimentos.mjs`.
 - **Biblioteca de recetas** (0020, `/coach/recetas`, 8ª pestaña del panel):
   `recipe_categories` (secciones propias de Nathalie, nombre libre y
   `position`; flechas para ordenar) y `recipes` (nombre, `kcal`/`protein_g`/
@@ -557,13 +587,16 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0024 | Avisos push del chat: `pg_net`, `push_subscriptions` (RLS solo las suyas), RPC `save_push_subscription` y trigger `messages_push` (URL y secreto en Vault) |
 
-**La siguiente es `0025_…`.**
+| 0025 | Base de alimentos: `foods` (por 100 g; base común con `coach_id` null + los de la coach), `food_usage` (historial), RPC `register_food_use`, `unaccent` + `pg_trgm`. Solo coach; clientas y anon sin acceso. **Pendiente de aplicar** |
+
+**La siguiente es `0026_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
+Necesita aplicadas todas las migraciones (hoy, hasta la 0025): si falta la
+tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
 recetas): dan OK si quedan bloqueadas.
@@ -683,6 +716,11 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   "Revisiones:" (update directo de la clienta → 42501).
 
 ## Pendientes conocidos
+- **Alimentos genéricos (base común de `foods`)**: sin importar. BEDCA (969
+  alimentos) no tiene descarga oficial y sus condiciones piden autorización
+  expresa de AESAN/BEDCA para usos comerciales en formato electrónico: no
+  importarla sin ese permiso. Alternativas: CIQUAL (Francia) o USDA. Si se
+  importa otra fuente, ampliar el check de `foods.source` y `SOURCE_LABEL`.
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
 - **PDF del plan** (entreno/nutrición) para enviar o descargar.
