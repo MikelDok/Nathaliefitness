@@ -30,17 +30,21 @@ type LogRow = { sets: LogSet[] | null; performed_at: string; note: string | null
 /** Objetivo de cada serie del esquema ("10", "6-10"; en cardio, el texto: una sola fila). */
 function targetsOf(scheme: string): string[] {
   const p = parseScheme(scheme);
-  return p.kind === "text" ? [p.text] : p.sets.map(targetLabel);
+  return p.kind === "text"
+    ? Array.from({ length: p.count ?? 1 }, () => p.label ?? p.text)
+    : p.sets.map(targetLabel);
 }
 
 /**
  * Filas iniciales: una por serie del esquema. Fijas, con su número; rango,
  * con lo que hizo en esa serie la última sesión o, si no hay, el mínimo;
- * texto (cardio), vacía. El peso, el de la última sesión.
+ * texto (cardio, "4 x fallo"), vacía. El peso, el de la última sesión.
  */
 function initialRows(scheme: string, prev: Map<number, LogSet>): SetRow[] {
   const p = parseScheme(scheme);
-  if (p.kind === "text") return [{ reps: 0, kg: prev.get(1)?.kg ?? 0, done: false }];
+  if (p.kind === "text") {
+    return Array.from({ length: p.count ?? 1 }, (_, i) => ({ reps: 0, kg: prev.get(i + 1)?.kg ?? 0, done: false }));
+  }
   return p.sets.map((t, i) => {
     const last = prev.get(i + 1);
     const reps = t.min === t.max ? t.min : last?.reps || t.min;

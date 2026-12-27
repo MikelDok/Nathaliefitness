@@ -11,7 +11,8 @@
 export type SetTarget = { min: number; max: number };
 export type Scheme =
   | { kind: "sets"; sets: SetTarget[] }
-  | { kind: "text"; text: string };
+  /** `count`: nº de series cuando el objetivo no es un número ("4 x fallo", "4 x 1 minuto"). */
+  | { kind: "text"; text: string; count?: number; label?: string };
 
 export const MAX_SETS = 10;
 export const MAX_REPS = 100;
@@ -68,6 +69,9 @@ export function parseScheme(raw: string | null | undefined): Scheme {
       }),
     };
   }
+  // "4 x fallo", "4 x 1 minuto": 4 series con un objetivo escrito
+  const nt = text.match(/^(\d+)\s*[x×]\s+(.*\p{L}.*)$/iu);
+  if (nt && +nt[1] >= 1 && +nt[1] <= MAX_SETS) return { kind: "text", text, count: +nt[1], label: nt[2].trim() };
   return { kind: "text", text };
 }
 
@@ -83,10 +87,14 @@ export function uniform(sets: SetTarget[]): SetTarget | null {
   return f && sets.every((t) => t.min === f.min && t.max === f.max) ? f : null;
 }
 
+/** "4 series · fallo", o el texto tal cual si no indica series. */
+const textSummary = (p: Extract<Scheme, { kind: "text" }>) =>
+  p.count ? `${p.count} ${p.count === 1 ? "serie" : "series"} · ${p.label}` : p.text;
+
 /** "4 series · 6-10 reps", "3 series · 8/8/6 reps" o el texto ("15 min"). */
 export function schemeSummary(raw: string | null | undefined): string {
   const p = parseScheme(raw);
-  if (p.kind === "text") return p.text;
+  if (p.kind === "text") return textSummary(p);
   const n = p.sets.length;
   const u = uniform(p.sets);
   return `${n} ${n === 1 ? "serie" : "series"} · ${u ? targetLabel(u) : toScheme(p.sets)} reps`;
@@ -95,7 +103,7 @@ export function schemeSummary(raw: string | null | undefined): string {
 /** Para listas: "4×6-10", "8/8/6" o el texto. */
 export function schemeShort(raw: string | null | undefined): string {
   const p = parseScheme(raw);
-  if (p.kind === "text") return p.text;
+  if (p.kind === "text") return p.count ? `${p.count}×${p.label}` : p.text;
   const u = uniform(p.sets);
   return u ? `${p.sets.length}×${targetLabel(u)}` : toScheme(p.sets);
 }
