@@ -1,7 +1,7 @@
-// Importar el documento de Nathalie (PDF): tabla semanal de comidas, consejos
+// Importar el documento de Nathalie (PDF o Word): tabla semanal de comidas, consejos
 // y tablas de entreno "DÍA n · SERIES · REPETICIONES · DESCANSO".
 // Lógica pura, sin red ni IA: recibe el texto y las líneas de cada página
-// (src/lib/pdfPages.ts) y devuelve lo que hay que revisar antes de guardar.
+// (src/lib/pdfPages.ts, src/lib/docxPages.ts) y devuelve lo que hay que revisar antes de guardar.
 // Regla: nada se inventa y nada se pierde. Lo que no es un número ("FALLO",
 // "NECESARIO") se guarda como texto o como nota, y el texto fuera de las
 // tablas va a las indicaciones. Prueba: node scripts/probar-importar.mjs
@@ -371,7 +371,7 @@ export function parseDocument(pages: DocPage[]): ParsedPlan {
     const table = readMealTable(page);
     if (table) {
       week++;
-      if (week > 4) warnings.push(`Página ${i + 1}: un plan admite 4 semanas de comidas; esta no se importa.`);
+      if (week > 4) warnings.push(`Un plan admite 4 semanas de comidas: la ${week}ª tabla no se importa.`);
       else {
         for (const c of table.cells) {
           const m = parseMealCell(c.lines);

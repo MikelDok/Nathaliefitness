@@ -14,6 +14,6 @@ function lib(name) {
   return cache.get(name);
 }
 export async function load() {
-  const mods = await Promise.all(["importPlan", "pdfPages", "importSave", "scheme"].map((n) => import(lib(n))));
+  const mods = await Promise.all(["importPlan", "pdfPages", "docxPages", "importSave", "programs", "scheme"].map((n) => import(lib(n))));
   return Object.assign({}, ...mods);
 }

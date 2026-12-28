@@ -1,11 +1,13 @@
 // Prueba de importar el documento de una clienta, sin red ni datos reales:
 //   node scripts/probar-importar.mjs
-// Para ver qué se lee de un PDF concreto: node scripts/leer-documento.mjs plan.pdf
+// Para ver qué se lee de un documento concreto: node scripts/leer-documento.mjs plan.pdf (o .docx)
+import JSZip from "jszip";
+import mammoth from "mammoth";
 import { load } from "./importar-ts.mjs";
 
 const {
   parseDocument, parseSets, parseRestText, parseMealCell, nameFromIngredients, sentence, guessMuscle,
-  matchExercise, parseScheme, schemeShort, schemeSummary, saveImport,
+  matchExercise, parseScheme, schemeShort, schemeSummary, saveImport, readWord, copyProgram,
 } = await load();
 
 let ok = 0, fallos = 0;
@@ -111,8 +113,58 @@ check("avisos: imagen, lados y kcal", [/imagen/, /un lado y el otro/, /kcal/].ma
 const vacio = parseDocument([consejos]);
 check("otro documento: no se inventa nada", [vacio.meals.length, vacio.days.length], [0, 0]);
 
+// ---------- Word (.docx de verdad, creado aquí y leído con mammoth) ----------
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+/** "• texto" va como lista automática de Word, que es lo que hace al teclear "- ". */
+const par = (s) => `<w:p>${s.startsWith("• ") ? '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' : ""}<w:r><w:t xml:space="preserve">${esc(s.replace(/^• /, ""))}</w:t></w:r></w:p>`;
+/** Celda: líneas, o [columnas que ocupa, líneas]. */
+const tabla = (filas) => `<w:tbl>${filas.map((f) => `<w:tr>${f.map((c) => {
+  const [span, lines] = typeof c[0] === "number" ? c : [1, c];
+  return `<w:tc><w:tcPr><w:gridSpan w:val="${span}"/></w:tcPr>${(lines.length ? lines : [""]).map(par).join("")}</w:tc>`;
+}).join("")}</w:tr>`).join("")}</w:tbl>`;
+async function docx(...body) {
+  const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", P = "http://schemas.openxmlformats.org/package/2006";
+  const zip = new JSZip();
+  zip.file("[Content_Types].xml", `<Types xmlns="${P}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+  zip.file("_rels/.rels", `<Relationships xmlns="${P}/relationships"><Relationship Id="r1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file("word/_rels/document.xml.rels", `<Relationships xmlns="${P}/relationships"><Relationship Id="r1" Type="${R}/numbering" Target="numbering.xml"/></Relationships>`);
+  zip.file("word/numbering.xml", `<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`);
+  zip.file("word/document.xml", `<w:document ${W}><w:body>${body.map((b) => (Array.isArray(b) ? tabla(b) : par(b))).join("")}</w:body></w:document>`);
+  return { buffer: await zip.generateAsync({ type: "nodebuffer" }) };
+}
+const word = async (...body) => parseDocument((await readWord(mammoth, await docx(...body))).pages);
+const CAB = [[""], ["SERIES"], ["REPETICIONES"], ["DESCANSO"]];
+const mismo = await word(
+  [
+    DIAS.map((d) => [d]),
+    DIAS.map(() => ["TORTITAS", "• 1 huevo"]),
+    DIAS.map((_, i) => (i === 4 ? [] : ["- 100 g arroz", "• pollo"])),
+    DIAS.map((_, i) => (i === 6 ? ["LIBRE", "*Menos de 900 kcal"] : ["SOPA"])),
+  ],
+  "Hidratación: bebe agua durante el día.", "Descansa bien.",
+  [
+    [["DÍA 1"], [3, ["GLÚTEO + FEMORAL"]]], CAB, [["HIP THRUST"], ["4"], ["8-10"], ["2 MIN"]], [["PRENSA"], ["3"], ["10/10"], ["NECESARIO"]],
+    [["DÍA 2"], [3, ["CORE"]]], CAB, [["CRUNCH"], ["4"], ["FALLO"], ["1 MIN"]], [["PLANCHA"], ["3"], ["1 MINUTO"], ["1 MIN"]],
+  ],
+  "Respira bien.",
+);
+// el PDF avisa además de su imagen
+check("Word: se lee lo mismo que en el PDF", { ...mismo, warnings: [] }, { ...plan, warnings: [] });
+const suelto = await word("• Pesa en crudo", "DÍA 1: ESPALDA", [CAB, [["• REMO"], ["4"], ["10-12"], ["90 s"]]], "DÍA 2", "PIERNA", [CAB, [["PRENSA"], ["3"], ["10"], ["1 MIN"]]]);
+check("Word: título del día encima de la tabla", [suelto.days.map((d) => [d.title, d.exercises.map((e) => e.name)]), suelto.mealNotes, suelto.trainingNotes],
+  [[["Espalda", ["Remo"]], ["Pierna", ["Prensa"]]], "Pesa en crudo", "Día 1: Espalda\nDía 2: Pierna"]);
+const combinada = await word([DIAS.map((d) => [d]), [...DIAS.slice(0, 5).map(() => ["SOPA"]), [2, ["LIBRE"]]]]);
+check("Word: celda combinada en sábado y domingo", combinada.meals.map((x) => [x.day, x.name]).slice(4), [[5, "Sopa"], [6, "Libre"], [7, "Libre"]]);
+const semanas = await word(...Array.from({ length: 5 }, () => [DIAS.map((d) => [d]), DIAS.map(() => ["SOPA"])]));
+check("Word: 5 tablas de comidas, 4 semanas y aviso", [semanas.mealWeeks, semanas.meals.length, semanas.warnings.length], [4, 28, 1]);
+const carta = await word("Hola, Nathalie", [[["Nombre"], ["Lara"]]]);
+check("Word sin tablas de plan: no se inventa nada", [carta.meals.length, carta.days.length], [0, 0]);
+
 // ---------- guardar (Supabase simulado) ----------
+/** failOn: "insert meals", o "insert meals#2" para que falle la segunda vez. */
 function fakeSb(failOn = "") {
+  const seen = {};
   const db = { exercises: [], programs: [], program_exercises: [], meal_plans: [], meals: [] }, rpc = [];
   let n = 0;
   const from = (t) => {
@@ -121,11 +173,18 @@ function fakeSb(failOn = "") {
       insert: (d) => { st.op = "insert"; st.data = [d].flat(); return q; },
       update: (d) => { st.op = "update"; st.data = d; return q; },
       delete: () => { st.op = "delete"; return q; },
-      select: () => q, single: () => { st.single = true; return q; },
+      select: () => q, single: () => { st.single = true; return q; }, maybeSingle: () => { st.single = true; return q; },
+      order: () => q, range: (a, b) => { st.range = [a, b + 1]; return q; },
       eq: (k, v) => { st.where = (r) => r[k] === v; return q; },
       in: (k, v) => { st.where = (r) => v.includes(r[k]); return q; },
       then: (res) => {
-        if (failOn === `${st.op} ${t}`) return res({ data: null, error: { message: "fallo" } });
+        const key = `${st.op || "select"} ${t}`;
+        seen[key] = (seen[key] ?? 0) + 1;
+        if (failOn === key || failOn === `${key}#${seen[key]}`) return res({ data: null, error: { message: "fallo" } });
+        if (!st.op) {
+          const rows = db[t].filter(st.where).slice(...(st.range ?? [])).map(({ id, program_id, ...r }) => r);
+          return res({ data: st.single ? rows[0] ?? null : rows, error: null });
+        }
         if (st.op === "insert") {
           const rows = st.data.map((r) => ({ id: `${t}-${++n}`, ...r })); db[t].push(...rows);
           return res({ data: st.single ? rows[0] : rows, error: null });
@@ -157,19 +216,39 @@ const input = (over = {}) => ({
 const counts = (sb) => Object.values(sb.db).map((t) => t.length);
 const error = console.error; console.error = () => {};
 let sb = fakeSb(), r = await saveImport(sb, input());
-check("guarda todo: 1 ejercicio nuevo, 3 filas × 2 semanas, 20 comidas", [r.ok, counts(sb), sb.calls], [true, [1, 1, 6, 1, 20], []]);
+check("plantilla y copia: 1 ejercicio nuevo, y dos veces 3 filas × 2 semanas y 20 comidas", [r.ok, counts(sb), sb.calls], [true, [1, 2, 12, 2, 40], []]);
+check("una plantilla sin clienta y una copia para ella", [sb.db.programs.map((x) => [x.client_id, x.is_template]), sb.db.meal_plans.map((x) => x.client_id)],
+  [[[null, true], ["lara", false]], [null, "lara"]]);
+check("se abre la copia de la clienta", [r.programId, r.mealPlanId], [sb.db.programs[1].id, sb.db.meal_plans[1].id]);
 check("todas las filas con su ejercicio", sb.db.program_exercises.every((x) => x.exercise_id), true);
-check("franja e indicaciones", [sb.db.meals.find((x) => x.name === "Sopa").slot, sb.db.meal_plans[0].notes], ["Cena", "agua"]);
+check("franja e indicaciones", [sb.db.meals.find((x) => x.name === "Sopa").slot, sb.db.meal_plans.map((x) => x.notes)], ["Cena", ["agua", "agua"]]);
 sb = fakeSb(); await saveImport(sb, input({ activate: true }));
 check("activar", sb.calls, ["set_active_program", "set_active_meal_plan"]);
 sb = fakeSb(); await saveImport(sb, input({ clientId: null, activate: true }));
-check("plantilla: no se activa", [sb.calls, sb.db.programs[0].is_template], [[], true]);
-for (const f of ["insert exercises", "insert programs", "insert program_exercises", "insert meal_plans", "insert meals"]) {
+check("sin clienta: solo la plantilla, sin activar", [sb.calls, sb.db.programs[0].is_template, counts(sb)], [[], true, [1, 1, 6, 1, 20]]);
+for (const f of ["insert exercises", "insert programs", "insert program_exercises", "insert meal_plans", "insert meals", "insert programs#2", "insert program_exercises#2", "insert meal_plans#2", "insert meals#2"]) {
   sb = fakeSb(f); r = await saveImport(sb, input());
   check(`si falla "${f}", no queda nada`, [r.ok, counts(sb)], [false, [0, 0, 0, 0, 0]]);
 }
 sb = fakeSb("update meal_plans"); r = await saveImport(sb, input());
-check("sin la 0027: se guarda y avisa", [r.ok, r.warnings.length, counts(sb)], [true, 1, [1, 1, 6, 1, 20]]);
+check("sin la 0027: se guarda y avisa", [r.ok, r.warnings.length, counts(sb)], [true, 1, [1, 2, 12, 2, 40]]);
+
+// ---------- copiar un programa (Plantillas y Programas) ----------
+/** Plantilla con 1.500 ejercicios: más de los 1.000 que da la API por consulta. */
+const conPlantilla = (failOn) => {
+  const s = fakeSb(failOn);
+  s.db.programs.push({ id: "tpl", coach_id: "coach", client_id: null, is_template: true, title: "T", weeks: 4, days_per_week: 3, notes: "n" });
+  s.db.program_exercises.push(...Array.from({ length: 1500 }, (_, i) => ({ id: `x${i}`, program_id: "tpl", exercise_id: "a", week: 1, day: 1, position: i, hidden: i === 0 })));
+  return s;
+};
+sb = conPlantilla(); r = await copyProgram(sb, "tpl", "lara", " T ");
+const [tpl, copia] = sb.db.programs, filas = sb.db.program_exercises.filter((x) => x.program_id === r.id);
+check("copiar: entera, para la clienta y sin tocar la plantilla", [copia.client_id, copia.is_template, copia.title, copia.notes, filas.length, filas[0].hidden, tpl.client_id, sb.db.program_exercises.length],
+  ["lara", false, "T", "n", 1500, true, null, 3000]);
+for (const f of ["select programs", "select program_exercises#2", "insert programs", "insert program_exercises"]) {
+  sb = conPlantilla(f); r = await copyProgram(sb, "tpl", null, "T (copia)");
+  check(`copiar: si falla "${f}", no queda nada`, ["error" in r, sb.db.programs.length, sb.db.program_exercises.length], [true, 1, 1500]);
+}
 console.error = error;
 
 console.log(`${ok} OK, ${fallos} fallos`);

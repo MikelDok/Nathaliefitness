@@ -1,12 +1,13 @@
 "use client";
 
-// Subir el documento de una clienta (PDF) y convertirlo en su programa y su
-// plan de comidas. El PDF se lee en el navegador y no se sube a ningún
-// sitio. Nada se guarda hasta que la coach revisa y pulsa Guardar.
+// Subir un documento (PDF o Word .docx) y convertirlo en un programa y un
+// plan de comidas: siempre como plantilla y, si se elige una clienta, además
+// su copia. El archivo se lee en el navegador y no se sube a ningún sitio.
+// Nada se guarda hasta que la coach revisa y pulsa Guardar.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, FileUp, Link2, TriangleAlert } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { PageHeader, chip } from "@/components/ui";
@@ -17,6 +18,7 @@ import { schemeShort } from "@/lib/scheme";
 import {
   TRAINING_TIPS, WEEKDAY_LABELS, matchExercise, parseDocument, type ParsedPlan,
 } from "@/lib/importPlan";
+import { readDocxFile } from "@/lib/docxPages";
 import { readPdfFile } from "@/lib/pdfPages";
 import { saveImport, type ImportResult, type ImportRow } from "@/lib/importSave";
 
@@ -32,7 +34,13 @@ const monthName = () => {
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
 
-export default function Importar() {
+// useSearchParams en una página estática necesita Suspense
+export default function Page() {
+  return <Suspense><Importar /></Suspense>;
+}
+
+function Importar() {
+  const fromTemplates = useSearchParams().get("from") === "plantillas";
   const [clients, setClients] = useState<Client[]>([]);
   const [library, setLibrary] = useState<LibExercise[]>([]);
   const router = useRouter();
@@ -51,7 +59,7 @@ export default function Importar() {
 
   const [dest, setDest] = useState("");
   const [active, setActive] = useState<Active | null>(null);
-  const [activate, setActivate] = useState(false);
+  const [activate, setActivate] = useState(true);
   const [withProgram, setWithProgram] = useState(true);
   const [withMeals, setWithMeals] = useState(true);
   const [programTitle, setProgramTitle] = useState("");
@@ -90,7 +98,7 @@ export default function Importar() {
 
   // qué tiene activo ahora la clienta elegida
   useEffect(() => {
-    setActive(null); setActivate(false);
+    setActive(null); setActivate(true);
     const sb = getSupabase();
     if (!sb || !dest || dest === TEMPLATE) return;
     let current = true;
@@ -108,13 +116,19 @@ export default function Importar() {
     if (!file) return;
     setMsg(null); setPlan(null); setDone(null);
     setFileName(file.name);
-    if (!/\.pdf$/i.test(file.name)) { setMsg("Tiene que ser un PDF. En Word: Archivo, Guardar como, PDF."); return; }
+    const word = /\.docx$/i.test(file.name);
+    if (/\.doc$/i.test(file.name)) { setMsg("Es un Word antiguo (.doc). Guárdalo como .docx o PDF."); return; }
+    if (!word && !/\.pdf$/i.test(file.name)) { setMsg("Tiene que ser un PDF o un Word (.docx)."); return; }
     if (file.size > MAX_MB * 1024 * 1024) { setMsg(`El archivo pasa de ${MAX_MB} MB.`); return; }
     setReading(true);
     try {
-      const parsed = parseDocument(await readPdfFile(file));
+      const doc = word ? await readDocxFile(file) : { pages: await readPdfFile(file), images: 0 };
+      const parsed = parseDocument(doc.pages);
+      if (doc.images) {
+        parsed.warnings.push("El documento lleva imágenes: si tienen texto, no se puede leer. Si es el tuyo de siempre (calentamiento, progresión…), añádelo con el enlace que hay bajo las indicaciones del entreno.");
+      }
       if (!parsed.meals.length && !parsed.days.length) {
-        setMsg("No he encontrado ni la tabla de comidas (de lunes a domingo) ni las de entreno (Series, Repeticiones, Descanso). Si el PDF es un escaneo o una foto, no se puede leer.");
+        setMsg("No he encontrado ni la tabla de comidas (de lunes a domingo) ni las de entreno (Series, Repeticiones, Descanso). Si es un escaneo o una foto, no se puede leer.");
         return;
       }
       setPlan(parsed);
@@ -133,7 +147,7 @@ export default function Importar() {
       setWeek(1); setDay(parsed.meals.map((m) => m.day).sort((a, b) => a - b)[0] ?? 1);
     } catch (e) {
       console.error("[Importar]", e);
-      setMsg("No se ha podido leer el PDF. Comprueba que se abre bien y que no tiene contraseña.");
+      setMsg("No se ha podido leer el documento. Comprueba que se abre bien y que no tiene contraseña.");
     } finally {
       setReading(false);
     }
@@ -173,11 +187,11 @@ export default function Importar() {
       if (r.warnings.length) { setDone(r); setPlan(null); window.scrollTo({ top: 0 }); return; }
       leaving = true;
       router.push(r.programId
-        ? `/coach/programas/${r.programId}?importado=1${r.mealPlanId ? `&plan=${r.mealPlanId}` : ""}`
-        : `/coach/nutricion/${r.mealPlanId}`);
+        ? `/coach/programas/${r.programId}?importado=1${r.mealPlanId ? `&plan=${r.mealPlanId}` : ""}${fromTemplates ? "&from=plantillas" : ""}`
+        : `/coach/nutricion/${r.mealPlanId}${fromTemplates ? "?from=plantillas" : ""}`);
     } catch (e) {
       console.error("[Importar]", e);
-      setMsg("Se ha cortado la conexión al guardar. Mira en Programas y Nutrición si se ha creado algo antes de repetirlo.");
+      setMsg("Se ha cortado la conexión al guardar. Mira en Plantillas si se ha creado algo antes de repetirlo.");
     } finally {
       if (!leaving) setSaving(false); // al salir, el botón sigue bloqueado: no se guarda dos veces
     }
@@ -189,15 +203,15 @@ export default function Importar() {
 
   return (
     <main className="space-y-8">
-      <PageHeader back="/coach/programas" eyebrow="Entreno y nutrición" title="Subir documento">
-        Sube el PDF de una clienta y se crean su programa y su plan de comidas, que luego puedes editar.
+      <PageHeader back={fromTemplates ? "/coach/plantillas" : "/coach/programas"} eyebrow="Entreno y nutrición" title="Subir documento">
+        Sube un PDF o un Word (.docx) y se guarda como plantilla de entreno y de nutrición, que luego puedes editar. Si eliges una clienta, se le carga además su copia.
       </PageHeader>
 
       {loadError && <p role="alert" className="text-sm text-danger">{loadError}</p>}
 
       {done && (
         <section className="card space-y-3" role="status">
-          <p className="font-medium">Guardado{client ? ` para ${client.full_name}` : " como plantilla"}.</p>
+          <p className="font-medium">Guardado como plantilla{client ? ` y copiado para ${client.full_name}` : ""}.</p>
           {done.warnings.map((w) => <p key={w} className="text-sm text-danger">{w}</p>)}
           <ul className="divide-y divide-line">
             {done.programId && <DoneLink href={`/coach/programas/${done.programId}`}>Abrir el programa</DoneLink>}
@@ -207,11 +221,11 @@ export default function Importar() {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <input ref={inputRef} type="file" accept="application/pdf,.pdf" className="sr-only" tabIndex={-1}
-          aria-label="Documento en PDF" onChange={(e) => void pick(e.target.files?.[0])} />
+        <input ref={inputRef} type="file" accept="application/pdf,.pdf,.docx,.doc,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="sr-only" tabIndex={-1}
+          aria-label="Documento en PDF o Word" onChange={(e) => void pick(e.target.files?.[0])} />
         <button onClick={() => inputRef.current?.click()} disabled={!ready || reading}
           className={plan ? "chip gap-1.5 bg-surface text-ink" : "btn-primary disabled:opacity-60"}>
-          <FileUp size={18} strokeWidth={2} aria-hidden /> {reading ? "Leyendo…" : plan || done ? "Elegir otro PDF" : "Elegir PDF"}
+          <FileUp size={18} strokeWidth={2} aria-hidden /> {reading ? "Leyendo…" : plan || done ? "Elegir otro documento" : "Elegir PDF o Word"}
         </button>
         {fileName && !done && <span className="min-w-0 truncate text-xs text-muted">{fileName}</span>}
       </div>
@@ -238,8 +252,10 @@ export default function Importar() {
                   title="Entrenamiento" detail={`${plan.days.length} días · ${rows.length} ejercicios`} />
                 {withProgram && (
                   <>
-                    <input value={programTitle} onChange={(e) => setProgramTitle(e.target.value)}
-                      aria-label="Título del programa" className="field" />
+                    <label className="block text-xs text-muted">
+                      Nombre de la plantilla{client && " y de la copia que ve la clienta"}
+                      <input value={programTitle} onChange={(e) => setProgramTitle(e.target.value)} className="field mt-1 text-ink" />
+                    </label>
                     <label className="flex items-center gap-3 text-sm">
                       Semanas
                       <input type="number" min={1} max={12} value={weeks}
@@ -311,8 +327,10 @@ export default function Importar() {
                   detail={`${plan.mealWeeks > 1 ? `${plan.mealWeeks} semanas · ` : ""}${plan.meals.length} comidas`} />
                 {withMeals && (
                   <>
-                    <input value={mealTitle} onChange={(e) => setMealTitle(e.target.value)}
-                      aria-label="Título del plan de comidas" className="field" />
+                    <label className="block text-xs text-muted">
+                      Nombre de la plantilla{client && " y de la copia que ve la clienta"}
+                      <input value={mealTitle} onChange={(e) => setMealTitle(e.target.value)} className="field mt-1 text-ink" />
+                    </label>
                     <div className="space-y-2">
                       <p className="text-xs text-muted">
                         {plan.slotsFromDoc
@@ -388,8 +406,9 @@ export default function Importar() {
               <select value={dest} onChange={(e) => setDest(e.target.value)} className="field mt-1 bg-raised">
                 <option value="">Elige una clienta</option>
                 {clients.map((c) => <option key={c.id} value={c.id}>{c.full_name}</option>)}
-                <option value={TEMPLATE}>Nadie: guardar como plantilla</option>
+                <option value={TEMPLATE}>Nadie: solo la plantilla</option>
               </select>
+              <span className="mt-1 block text-xs text-muted">La plantilla se guarda siempre, elijas lo que elijas.</span>
             </label>
             {client && active && (
               <p className="text-xs text-muted">
