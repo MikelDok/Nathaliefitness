@@ -4,12 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { ShoppingCart } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
+import type { Ingredient } from "@/lib/ingredientText";
 import { aggregate, formatItem, groupByCategory } from "@/lib/shopping";
 import { demo } from "@/lib/demo-data";
 import { currentWeek } from "@/lib/meals";
 import { CheckDot, EmptyState, PageHeader, chip } from "@/components/ui";
 
-type Meal = { week: number; day: number; ingredients: string[] | null };
+type Meal = { week: number; day: number; ingredients: Ingredient[] | null };
 
 export default function Compra() {
   const [meals, setMeals] = useState<Meal[]>([]);

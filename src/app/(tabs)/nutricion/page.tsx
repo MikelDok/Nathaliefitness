@@ -18,12 +18,13 @@ const compraLink = (
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { demo } from "@/lib/demo-data";
+import { ingredientText, type Ingredient } from "@/lib/ingredientText";
 import { sortBySlot, currentWeek } from "@/lib/meals";
 
 type Plan = { id: string; title: string; weeks: number; starts_on: string | null };
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string;
-  ingredients: string[] | null; instructions: string | null; photo_url: string | null;
+  ingredients: Ingredient[] | null; instructions: string | null; photo_url: string | null;
 };
 
 /**
@@ -62,8 +63,7 @@ function MealList({ meals }: { meals: Meal[] }) {
                   <div>
                     <p className="eyebrow">Ingredientes</p>
                     <ul className="mt-1 list-inside list-disc text-xs text-muted">
-                      {/* el guion de OneNote ("- 120 g pan") sobra junto a la viñeta */}
-                      {m.ingredients.map((i, idx) => <li key={idx}>{i.replace(/^\s*[-–•·*]\s*/, "")}</li>)}
+                      {m.ingredients.map((i, idx) => <li key={idx}>{ingredientText(i)}</li>)}
                     </ul>
                   </div>
                 ) : null}
@@ -112,7 +112,7 @@ export default function Nutricion() {
       // con fecha de inicio, la semana que toca hoy; si no, la 1
       const w = currentWeek(p.starts_on, p.weeks || 1);
       setWeek(w);
-      const { data: ms } = await sb.from("meals").select("id,week,day,slot,name,ingredients,instructions,photo_url").eq("meal_plan_id", p.id).order("day");
+      const { data: ms } = await sb.from("meals").select("id,week,day,slot,name,ingredients,instructions,photo_url").eq("meal_plan_id", p.id).order("day").order("id");
       const list = (ms as Meal[]) || [];
       setMeals(list);
       const first = list.filter((m) => (m.week || 1) === w).map((m) => m.day).sort((a, b) => a - b)[0];

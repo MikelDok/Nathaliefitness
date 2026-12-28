@@ -6,11 +6,12 @@ import { AlertTriangle, ClipboardCopy, Printer, ShoppingCart } from "lucide-reac
 import { EmptyState, PageHeader, chip as chipClass } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
 import { currentWeek } from "@/lib/meals";
+import { isFood, type Ingredient } from "@/lib/ingredientText";
 import { aggregate, describeDays, formatItem, groupByCategory, toPlainText } from "@/lib/shopping";
 import { demo } from "@/lib/demo-data";
 
 type Plan = { id: string; title: string; client_id: string | null; weeks: number; starts_on: string | null };
-type Meal = { week: number; day: number; slot: string; name: string; ingredients: string[] | null };
+type Meal = { week: number; day: number; slot: string; name: string; ingredients: Ingredient[] | null };
 
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 const toggle = (s: Set<number>, v: number) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; };
@@ -65,7 +66,7 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
   );
   const items = useMemo(() => aggregate(selected, persons), [selected, persons]);
   const groups = useMemo(() => groupByCategory(items), [items]); // por categoría del súper
-  const noIngredients = selected.filter((m) => !(m.ingredients || []).some((l) => l.trim()));
+  const noIngredients = selected.filter((m) => !(m.ingredients || []).some((i) => isFood(i) || i.trim()));
 
   const weekList = [...weeks].sort((a, b) => a - b);
   const subtitle = [

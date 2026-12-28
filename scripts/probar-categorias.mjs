@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 
 const src = readFileSync(new URL("../src/lib/shopping.ts", import.meta.url), "utf8")
+  .replace(/import \{ isFood, type Ingredient \} from "@\/lib\/ingredientText";/, 'const isFood = (i) => typeof i === "object" && i !== null;')
   .replace(/import \{ fmtNum \} from "@\/lib\/progress";/, "const fmtNum = (n) => String(n).replace('.', ',');");
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { categorizeItem, groupByCategory, aggregate, toPlainText } =
@@ -40,6 +41,9 @@ const casos = [
   // falsos positivos pedidos
   ["tomate frito", DE], ["atún en lata", DE], ["lata de atún al natural", DE], ["1 lata de atún al natural", DE],
   ["atún al natural", DE], ["sardinas en lata", DE], ["tomate triturado", DE], ["pimientos del piquillo", DE],
+  // de la base de alimentos (0026)
+  ["Fletán, a la plancha (sin aceite)", CP], ["Acelgas, a la plancha (sin aceite)", FV], ["Atún en aceite, escurrido", DE],
+  ["Huevo de gallina, a la plancha (sin aceite)", HL], ["Trigo sarraceno, crudo", PC], ["Hummus", DE],
   // congelados
   ["guisantes congelados", CO], ["verduras congeladas", CO], ["merluza congelada", CO], ["helado", CO],
   // bebidas

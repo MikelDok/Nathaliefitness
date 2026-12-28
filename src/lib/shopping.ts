@@ -1,7 +1,8 @@
 // Lista de la compra a partir de los ingredientes de las comidas del plan.
 // La usan la clienta (/compra) y la coach (/coach/nutricion/[id]/compra).
-// Ingredientes: una línea por ingrediente, p. ej. "200 g lentejas".
+// Ingredientes: una línea de texto ("200 g lentejas") o un alimento en gramos.
 
+import { isFood, type Ingredient } from "@/lib/ingredientText";
 import { fmtNum } from "@/lib/progress";
 
 export type Item = { qty: number | null; unit: string; name: string; key: string };
@@ -27,15 +28,23 @@ export function parseLine(line: string): Item {
 
 /**
  * Suma los ingredientes de las comidas (mismo nombre y unidad = misma
- * línea) y multiplica por personas. Orden alfabético.
+ * línea) y multiplica por personas. Orden alfabético. Un alimento de la base
+ * se suma consigo mismo aunque le hayan cambiado el nombre entre medias
+ * (sale con el primero), y también con un texto que se llame igual.
  */
-export function aggregate(meals: { ingredients: string[] | null }[], persons: number): Item[] {
+export function aggregate(meals: { ingredients: Ingredient[] | null }[], persons: number): Item[] {
   const map = new Map<string, Item>();
+  const foodKey = new Map<string, string>(); // food_id → línea en la que se suma
   meals
     .flatMap((m) => m.ingredients || [])
-    .filter((line) => line.trim())
-    .forEach((line) => {
-      const it = parseLine(line);
+    .filter((i) => isFood(i) || i.trim())
+    .forEach((i) => {
+      let it: Item;
+      if (isFood(i)) {
+        const key = (i.food_id && foodKey.get(i.food_id)) || `${i.name.toLowerCase()}|${i.unit}`;
+        if (i.food_id) foodKey.set(i.food_id, key);
+        it = { qty: i.qty, unit: i.unit, name: i.name, key };
+      } else it = parseLine(i);
       const prev = map.get(it.key);
       if (prev && prev.qty != null && it.qty != null) prev.qty += it.qty;
       else if (!prev) map.set(it.key, { ...it });
@@ -108,6 +117,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "judia verde", "alcachofa", "col", "repollo", "lombarda", "coles de bruselas", "remolacha",
     "rabano", "patata", "boniato", "batata", "jengibre", "perejil", "cilantro",
     "albahaca fresca", "hierbabuena", "menta",
+    // de la base de alimentos (0026)
+    "acelga", "escarola", "endibia", "romanesco", "pak choi", "grelo", "nabiza", "guindilla", "apionabo", "hinojo", "cardo", "tirabeque", "haba tierna", "edamame", "nabo", "chirivia", "rabanito", "okra", "boletus", "yuca", "clementina", "chirimoya", "nispero", "maracuya", "lichi", "castaña", "coco fresco",
   ],
   "Carne y pescado": [
     // carne
@@ -120,6 +131,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "bonito", "dorada", "lubina", "sardina", "boqueron", "caballa", "trucha", "rape",
     "lenguado", "gallo", "emperador", "pez espada", "gamba", "langostino", "mejillon",
     "calamar", "sepia", "pulpo", "almeja", "surimi", "marisco",
+    // de la base de alimentos (0026)
+    "salami", "mortadela", "chuleta", "pate", "abadejo", "anchoa", "arenque", "jurel", "rodaballo", "fletan", "gallineta", "salmonete", "langosta", "bogavante", "vieira",
   ],
   "Huevos y lácteos": [
     "huevo", "clara", "claras de huevo", "yema", "yogur", "yogur griego", "yogur natural",
@@ -128,6 +141,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "queso light", "leche", "leche desnatada", "leche semidesnatada", "mantequilla", "nata",
     "cuajada", "bebida vegetal", "bebida de soja", "bebida de avena", "bebida de almendra",
     "bebida de arroz", "leche de soja", "leche de avena", "leche de almendra", "tofu",
+    // de la base de alimentos (0026)
+    "tortilla francesa", "quark", "creme fraiche",
   ],
   "Pan, cereales y legumbres": [
     "pan", "pan integral", "pan de molde", "pan de centeno", "pan wasa", "wasa", "panecillo",
@@ -137,6 +152,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "macarron", "espagueti", "fideo", "tallarin", "cereales", "muesli", "granola",
     "legumbre", "lenteja", "garbanzo", "alubia", "judia blanca", "judia pinta", "frijol",
     "soja texturizada", "guisante",
+    // de la base de alimentos (0026)
+    "soja seca", "soja cocida", "seitan", "trigo", "trigo sarraceno", "mijo", "cebada", "semola", "semola de maiz", "copos de maiz", "tapioca", "baguette",
   ],
   "Despensa": [
     // aceites, vinagres y salsas
@@ -158,6 +175,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "pimiento del piquillo",
     // suplementos
     "proteina", "proteina en polvo", "whey", "creatina",
+    // de la base de alimentos (0026)
+    "hummus", "maicena", "almidon", "palomitas", "nachos", "piñon", "guacamole", "gelatina", "xilitol", "gazpacho",
   ],
   "Congelados": [
     "congelado", "congelada", "ultracongelado", "helado", "hielo",
@@ -166,6 +185,8 @@ export const CATEGORY_KEYWORDS: Record<Exclude<Category, "Otros">, string[]> = {
     "agua", "agua con gas", "cafe", "infusion", "te verde", "te negro", "te rojo", "zumo",
     "refresco", "refresco zero", "bebida isotonica", "kombucha", "cerveza", "cerveza sin alcohol",
     "vino",
+    // de la base de alimentos (0026)
+    "tonica", "cava", "sidra", "ginebra", "whisky",
   ],
 };
 
@@ -217,11 +238,12 @@ function indexOfWords(hay: string[], needle: string[]): number {
  * Categoría del súper de un ingrediente ("pechuga de pollo" → Carne y
  * pescado). Gana la palabra clave más larga; a igualdad, la que sale
  * antes en el nombre ("yogur con proteína" → lácteos). Congelado manda
- * sobre todo; lata/conserva/frito pasan lo fresco a Despensa. Sin
+ * sobre todo; lata/conserva/frito pasan lo fresco a Despensa. "sin …" no
+ * cuenta ("fletán a la plancha (sin aceite)" no es aceite). Sin
  * coincidencias, "Otros".
  */
 export function categorizeItem(name: string): Category {
-  const w = words(name);
+  const w = words(name.replace(/\bsin\s+\p{L}+/giu, " "));
   if (w.some((x) => FROZEN_W.has(x))) return "Congelados";
   let best: { cat: Category; len: number; pos: number } | null = null;
   for (const r of RULES) {
