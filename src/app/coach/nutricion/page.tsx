@@ -272,7 +272,8 @@ export default function NutricionCoach() {
           <section>
             <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
               <LayoutTemplate size={14} strokeWidth={2} aria-hidden /> Plantillas ({templates.length})
-            </p>
+                </p>
+            <Link href="/coach/plantillas?tab=nutricion" className="mt-2 inline-block text-xs font-medium text-accent underline underline-offset-2">Ver todas en Plantillas</Link>
             {templates.length > 0 && (
               <div className="mt-3 space-y-2">
                 <div className="flex flex-wrap gap-1" role="group" aria-label="Filtrar por objetivo">

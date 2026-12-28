@@ -16,7 +16,7 @@ import SchemeEditor, { fieldsFrom, schemeOf, type PlanFields } from "@/component
 
 type Program = {
   id: string; title: string; weeks: number; days_per_week: number;
-  starts_on: string | null; weekdays: number[] | null;
+  starts_on: string | null; weekdays: number[] | null; is_template: boolean;
 };
 type Exercise = { id: string; name: string; muscle_group: string };
 type Row = {
@@ -41,6 +41,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
   const search = useSearchParams();
   const imported = search.get("importado") === "1";
   const importedPlan = search.get("plan");
+  const from = search.get("from") === "plantillas" ? "?from=plantillas" : ""; // se vuelve a Plantillas
   const [program, setProgram] = useState<Program | null>(null);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -66,7 +67,7 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
     const sb = getSupabase();
     if (!sb) { setLoading(false); return; }
     const [{ data: p }, { data: ex }, { data: pe }] = await Promise.all([
-      sb.from("programs").select(PLAN_SELECT).eq("id", id).maybeSingle(),
+      sb.from("programs").select(`${PLAN_SELECT},is_template` as const).eq("id", id).maybeSingle(),
       sb.from("exercises").select("id,name,muscle_group").order("name"),
       sb.from("program_exercises").select("id,week,day,position,set_scheme,set_type,rest_seconds,hidden,exercise_id,coach_notes").eq("program_id", id).order("position"),
     ]);
@@ -239,14 +240,16 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
 
   return (
     <main className="space-y-8">
-      <PageHeader back="/coach/programas" eyebrow="Constructor" title={program.title}>
-        La clienta verá este programa en su pestaña Entreno al momento; no hay que “publicar”.
+      <PageHeader back={from ? "/coach/plantillas" : "/coach/programas"} eyebrow={program.is_template ? "Plantilla de entreno" : "Constructor"} title={program.title}>
+        {program.is_template
+          ? "Es una plantilla: cambiarla no toca las copias que ya tienen tus clientas."
+          : "La clienta verá este programa en su pestaña Entreno al momento; no hay que “publicar”."}
       </PageHeader>
 
       {imported && (
         <p role="status" className="rounded-xl bg-accent/15 p-3 text-xs">
-          Documento guardado. Este es el programa; lo tienes también en Programas.
-          {importedPlan && <> <Link href={`/coach/nutricion/${encodeURIComponent(importedPlan)}`} className="font-medium text-accent underline">Abrir el plan de comidas</Link></>}
+          {program.is_template ? "Documento guardado como plantilla. La tienes en Plantillas." : "Documento guardado como plantilla. Este es el programa de la clienta: lo que cambies aquí no toca la plantilla."}
+          {importedPlan && <> <Link href={`/coach/nutricion/${encodeURIComponent(importedPlan)}${from}`} className="font-medium text-accent underline">Abrir el plan de comidas</Link></>}
         </p>
       )}
 

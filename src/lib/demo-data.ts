@@ -189,6 +189,10 @@ export function demoRecipeLibrary(): { categories: RecipeCategory[]; recipes: Re
  * de ejemplo (`/coach/nutricion/demo`).
  */
 export const DEMO_CLIENTS = [{ id: "demo-client", full_name: "Laura" }];
+/** Plantilla de entreno de demo (Plantillas). */
+export const DEMO_PROGRAM_TEMPLATES = [
+  { id: "demo-prog", title: "Fuerza · 3 días", weeks: 4, days_per_week: 3, created_at: "2026-11-02T10:00:00Z" },
+];
 export function demoMealPlans(): PlanSummary[] {
   return [
     { id: "demo-tpl", title: "Definición · 1.500 kcal", client_id: null, goal: "definicion",

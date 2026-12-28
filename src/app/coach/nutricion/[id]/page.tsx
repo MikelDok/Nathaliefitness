@@ -2,6 +2,7 @@
 
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
@@ -49,6 +50,7 @@ const DEMO_NOTE = "En la demo esto no se guarda.";
 
 export default function EditorPlan({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const from = useSearchParams().get("from") === "plantillas" ? "?from=plantillas" : ""; // se vuelve a Plantillas
   const [plan, setPlan] = useState<Plan | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [week, setWeek] = useState(1);
@@ -350,9 +352,9 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
 
   return (
     <main className="space-y-8">
-      <PageHeader back="/coach/nutricion" eyebrow="Plan de comidas" title={plan.title}
+      <PageHeader back={from ? "/coach/plantillas?tab=nutricion" : "/coach/nutricion"} eyebrow="Plan de comidas" title={plan.title}
         right={
-          <Link href={`/coach/nutricion/${id}/compra`} className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
+          <Link href={`/coach/nutricion/${id}/compra${from}`} className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
             <ShoppingCart size={16} strokeWidth={1.75} aria-hidden /> Lista de la compra
           </Link>
         }>

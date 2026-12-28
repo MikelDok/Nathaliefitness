@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Apple, BookOpen, Dumbbell, HelpCircle, LayoutDashboard, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
+  Apple, BookOpen, Dumbbell, HelpCircle, LayoutDashboard, LayoutTemplate, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
   type LucideIcon,
 } from "lucide-react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -18,6 +18,7 @@ import { Avatar, ICON } from "@/components/ui";
 // En móvil, rejilla de 3 columnas (icono + etiqueta): todas a la vista sin
 // deslizar, con sitio para más filas. Desde md, la fila de chips de siempre.
 const nav: { href: string; label: string; Icon: LucideIcon }[] = [
+  { href: "/coach/plantillas", label: "Plantillas", Icon: LayoutTemplate },
   { href: "/coach", label: "Resumen", Icon: LayoutDashboard },
   { href: "/coach/programas", label: "Programas", Icon: Dumbbell },
   { href: "/coach/nutricion", label: "Nutrición", Icon: Salad },
@@ -148,7 +149,7 @@ export default function CoachHeader() {
           );
         })}
       </nav>
-      <nav className="mx-auto hidden max-w-5xl gap-1 overflow-x-auto px-5 pb-3 [scrollbar-width:none] md:flex" aria-label="Secciones del panel">
+      <nav className="mx-auto hidden max-w-5xl flex-wrap gap-1 px-5 pb-3 md:flex" aria-label="Secciones del panel">
         {nav.map(({ href, label, Icon }) => {
           const active = isActive(href);
           return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AlertTriangle, ClipboardCopy, Printer, ShoppingCart } from "lucide-react";
 import { EmptyState, PageHeader, chip as chipClass } from "@/components/ui";
 import { getSupabase } from "@/lib/supabase";
@@ -17,6 +18,7 @@ const toggle = (s: Set<number>, v: number) => { const n = new Set(s); if (n.has(
 /** Lista de la compra de un plan, para la coach: varias semanas, copiar e imprimir. */
 export default function CompraCoach({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  const from = useSearchParams().get("from") === "plantillas" ? "?from=plantillas" : "";
   const [plan, setPlan] = useState<Plan | null>(null);
   const [clientName, setClientName] = useState<string | null>(null);
   const [meals, setMeals] = useState<Meal[]>([]);
@@ -95,7 +97,7 @@ export default function CompraCoach({ params }: { params: Promise<{ id: string }
     <main>
       {/* ---------- Pantalla ---------- */}
       <div className="space-y-8 print:hidden">
-        <PageHeader back={`/coach/nutricion/${id}`} eyebrow="Nutrición" title="Lista de la compra">
+        <PageHeader back={`/coach/nutricion/${id}${from}`} eyebrow="Nutrición" title="Lista de la compra">
           {plan.title}{clientName ? ` · ${clientName}` : ""}
         </PageHeader>
 
