@@ -36,6 +36,8 @@ do $$
 declare
   correo constant text := 'lara@local.es';
   M constant text := '__diag__';                       -- marca de los datos de prueba
+  -- ingrediente con alimento de la base (food_id inventado: es solo una copia)
+  ing constant text := '[{"name":"__diag__ pollo","qty":150,"unit":"g","food_id":"00000000-0000-0000-0000-000000000000","kcal100":110,"protein100":23,"fat100":1.5,"carbs100":0}]';
   tablas constant text[] := array[
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
@@ -407,6 +409,54 @@ begin
       format($q$insert into recipes (coach_id, name, kcal, ingredients, photo_url)
          select %L, name, kcal, ingredients, photo_url from meals
          where name = %L and meal_plan_id = (select id from meal_plans where title = %L) limit 1$q$, co, M, M)));
+
+    -- ---------- Ingredientes con alimentos (0030) ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Dieta: comida con alimentos (crear, cambiar gramos, apuntar el uso con su franja)',
+      'prep', jsonb_build_array(
+        format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 110, 23, 1.5, 0)$q$, co, M)),
+      's', jsonb_build_array(
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, null, %L)$q$, co, M),
+        format($q$insert into meals (meal_plan_id, week, day, slot, name, kcal, protein_g, fat_g, carbs_g, ingredients)
+           select id, 1, 1, 'Comida', %L, 165, 34.5, 2.3, 0, %L::jsonb from meal_plans where title = %L$q$, M, ing, M),
+        format($q$update meals set kcal = 220, protein_g = 46, fat_g = 3, ingredients = jsonb_set(ingredients, '{0,qty}', '200')
+           where name = %L and meal_plan_id = (select id from meal_plans where title = %L)$q$, M, M),
+        format($q$select public.register_food_use((select id from foods where name = %L), 200, 'Comida')$q$, M),
+        format($q$select 1 from food_usage where slot = 'Comida' and last_grams = 200 and food_id = (select id from foods where name = %L)$q$, M),
+        -- al duplicar el plan (o cargar una plantilla) los alimentos se copian enteros
+        format($q$select public.duplicate_meal_plan((select id from meal_plans where title = %L), null, %L)$q$, M, M || ' (copia)'),
+        format($q$select 1 from meals where (ingredients->0->>'qty')::numeric = 200 and ingredients->0 ? 'kcal100'
+           and meal_plan_id = (select id from meal_plans where title = %L)$q$, M || ' (copia)')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: con alimentos y raciones (crear, editar y duplicar)', 's', jsonb_build_array(
+      format($q$insert into recipes (coach_id, name, servings, kcal, protein_g, fat_g, carbs_g, ingredients)
+         values (%L, %L, 2, 82.5, 17.3, 1.2, 0, %L::jsonb)$q$, co, M, ing),
+      format($q$update recipes set servings = 3, kcal = 55 where coach_id = %L and name = %L$q$, co, M),
+      format($q$insert into recipes (coach_id, name, servings, kcal, ingredients)
+         select coach_id, name || ' (copia)', servings, kcal, ingredients from recipes where coach_id = %L and name = %L$q$, co, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Recetas: NO acepta 0 raciones', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into recipes (coach_id, name, servings) values (%L, %L, 0)$q$, co, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Dieta: la clienta NO cambia los alimentos de su plan activo', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M),
+        format($q$insert into meals (meal_plan_id, day, slot, name, ingredients) select id, 1, 'Cena', %L, %L::jsonb from meal_plans where title = %L$q$, M, ing, M)),
+      's', jsonb_build_array(
+        format($q$update meals set ingredients = '[]' where name = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Dieta: la clienta NO añade comidas a su plan activo', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$insert into meals (meal_plan_id, day, slot, name, ingredients) select id, 1, 'Cena', %L, %L::jsonb from meal_plans where title = %L$q$, M, ing, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Recetas: la clienta NO modifica una receta', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into recipes (coach_id, name, ingredients) values (%L, %L, %L::jsonb)$q$, co, M, ing)),
+      's', jsonb_build_array(
+        format($q$update recipes set ingredients = '[]' where name = %L$q$, M)));
 
     -- ---------- Plantillas y plan activo (0021) ----------
     -- prep común: una plantilla de la coach con 2 comidas (una con foto)
