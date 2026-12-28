@@ -81,8 +81,9 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     impresa de la compra siguen en papel blanco con hex (solo heredan la
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
-    columnas (icono + etiqueta) sin deslizar; desde md, fila de chips. 9
-    pestañas (las últimas, Recetas y Alimentos); Mensajes lleva el contador de no leídos.
+    columnas (icono + etiqueta) sin deslizar; desde md, chips que
+    saltan de línea si no caben. 10 pestañas (la primera, Plantillas; las
+    últimas, Recetas y Alimentos); Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -167,9 +168,10 @@ src/app/
   coach/                 Entrenadora, con CoachGate
     page.tsx             Panel (lista de clientas)
     clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /informe imprimible)
+    plantillas/          Todas las plantillas (entreno y nutrición): abrir, duplicar, cargar a una clienta
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
     alimentos/           Base de alimentos (historial, búsqueda, escáner)
-    importar/            Subir el PDF de una clienta → programa + plan de comidas
+    importar/            Subir un PDF o Word → plantillas (+ copia para una clienta)
     sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
                          BarcodeScanner, PasswordForm, ChangePassword, …
@@ -403,12 +405,39 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   las muestra y edita. El título del plan lo ve la clienta, así que no debe
   llevar kcal. Las comidas se editan con el lápiz de cada fila (mismo
   formulario lateral; conserva plan, semana y día).
-- **Importar el PDF de una clienta** (`/coach/importar`, desde Programas y
+- **Apartado Plantillas** (`/coach/plantillas`, primera pestaña del panel):
+  todas las plantillas, en Entreno (`programs.is_template`) y Nutrición
+  (`meal_plans` con `client_id` null; pestaña en `?tab=nutricion`), con
+  buscador y filtro por objetivo. Sin migración: no hay fecha de
+  modificación, se enseña la de creación.
+  - Abrir usa los editores de siempre con `?from=plantillas`: la flecha
+    vuelve a Plantillas (también desde la lista de la compra y el importador).
+  - **Cargar a una clienta** COPIA la plantilla y activa la copia en el
+    momento (el anterior queda inactivo, no se borra), aunque ya tuviera otro.
+    Es distinto de "Asignar plan" en la ficha y "Duplicar" en Nutrición, que
+    la dejan en preparación si ya tiene uno activo. El título de la copia se
+    puede cambiar antes: lo ve la clienta.
+  - Copiar un programa: `copyProgram` y `activateProgram`
+    (`src/lib/programs.ts`), también en Programas; si falla a mitad, borra lo
+    creado. Planes: `copyPlan`/`activatePlan`.
+- **Login**: el correo se limpia con `normalizeEmail` (sin espacios y en
+  minúsculas; el iPhone añade un espacio al autocompletar) y `loginErrorText`
+  distingue demasiados intentos, sin conexión y credenciales (`src/lib/auth.ts`).
+- **Importar un documento, PDF o Word** (`/coach/importar`, desde Plantillas, Programas y
   Nutrición, "Subir documento"): lee el formato habitual de Nathalie (tabla
   LUNES…DOMINGO, consejos y tablas "DÍA n · SERIES · REPETICIONES ·
   DESCANSO") y crea un programa y un plan de comidas normales, editables.
   Sin IA y sin subir el archivo: `pdfjs-dist` (carga diferida, build
   `legacy`) en el navegador.
+  - **Siempre crea la plantilla**; si se elige una clienta, además su copia,
+    activa por defecto (casilla "Que lo vea ya"). Mismo nombre en las dos,
+    editable antes de guardar.
+  - **Word (.docx)**: `src/lib/docxPages.ts` lo lee con `mammoth` (carga
+    diferida) y recoloca sus tablas como páginas con texto y bordes, para que
+    `importPlan.ts` sea el mismo que con el PDF. Admite viñetas automáticas,
+    celdas combinadas y el "DÍA n" escrito encima de la tabla. Probado con
+    documentos de prueba, aún no con un Word de Nathalie. `.doc` no:
+    "Guárdalo como .docx o PDF".
   - `src/lib/pdfPages.ts` saca texto con posición y bordes de las tablas;
     `src/lib/importPlan.ts` (puro) lo interpreta; `src/lib/importSave.ts`
     guarda (si algo falla, borra lo creado) y la pantalla deja revisar antes.
@@ -428,7 +457,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
     avisos, se queda en la pantalla para leerlos. En las listas, lo creado en
     las últimas 24 h lleva la etiqueta "Nuevo" (`isNew`, `src/lib/dates.ts`).
   - Pruebas: `node scripts/probar-importar.mjs` y, para ver qué se lee de un
-    PDF, `node scripts/leer-documento.mjs plan.pdf`. No subir PDF de
+    documento, `node scripts/leer-documento.mjs plan.pdf` (o `.docx`). No subir documentos de
     clientas al repositorio.
 - **Indicaciones generales** (`components/PlanNotes.tsx`): `programs.notes` y
   `meal_plans.notes` (0027). La coach las edita en los dos editores; la
@@ -640,7 +669,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0028 | Solo una entrenadora crea contenido: `is_coach()` en las policies de la coach de `leads`, `exercises`, `programs`, `program_exercises`, `meal_plans`, `meals` y `faqs`. **Pendiente de aplicar** |
 
-**La siguiente es `0029_…`.**
+| 0029 | Reparar Storage: los 3 buckets (`progress-photos`, `chat-media`, `recipe-photos`), las 11 policies de `storage.objects` (0005, 0010, 0020) y `in_chat_thread` / `recipe_photo_in_use`. **APLICADA** a mano en producción (28/12/2026). **Si se vacía Storage, ejecutar la 0029** (los archivos no se recuperan) |
+
+**La siguiente es `0030_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
