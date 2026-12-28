@@ -34,7 +34,7 @@ create temp table diag (
 
 do $$
 declare
-  correo constant text := 'clienta.prueba@local.es';
+  correo constant text := 'lara@local.es';
   M constant text := '__diag__';                       -- marca de los datos de prueba
   tablas constant text[] := array[
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
