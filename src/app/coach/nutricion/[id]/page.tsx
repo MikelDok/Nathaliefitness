@@ -1,5 +1,9 @@
 "use client";
 
+// Editor de un plan de comidas, día a día: cada franja es una tarjeta a la
+// que se añaden alimentos en gramos (o una receta) y todo se suma solo. Las
+// comidas escritas a mano (sin alimentos) llevan sus macros a mano.
+
 import { use, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -7,15 +11,22 @@ import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { BookOpen, BookmarkPlus, Camera, Copy, Pencil, Plus, ShoppingCart, UtensilsCrossed, X } from "lucide-react";
-import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
+import { BookmarkPlus, ChevronLeft, Copy, Pencil, Plus, ShoppingCart, X } from "lucide-react";
+import { ICON, PageHeader, chip } from "@/components/ui";
 import { NotesEditor } from "@/components/PlanNotes";
 import MacroFields from "@/components/MacroFields";
+import FoodPicker from "@/components/FoodPicker";
+import FoodRows, { Figures, percentOf } from "@/components/FoodRows";
+import FoodSheet from "@/components/FoodSheet";
 import { DishThumb, PhotoField, usePhotoDraft } from "@/components/RecipePhoto";
 import { demo, demoRecipeLibrary } from "@/lib/demo-data";
 import {
-  dishOf, fetchLibrary, groupRecipes, removePhotoIfUnused, toLines, type Recipe, type RecipeCategory,
+  dishOf, fetchLibrary, recipeDish, removePhotoIfUnused, toLines, type DishFields, type Recipe, type RecipeCategory,
 } from "@/lib/recipes";
+import type { SavedFood } from "@/lib/foods";
+import {
+  dishTotals, ingredientFood, isFood, isFoodDish, proposedName, renamed, toIngredient, type Ingredient,
+} from "@/lib/ingredients";
 import { MEAL_SLOTS as slots, MAX_MEAL_WEEKS, sortBySlot, currentWeek } from "@/lib/meals";
 import { parseNum, round1 } from "@/lib/numbers";
 import { GOALS, activatePlan, goalLabel } from "@/lib/mealPlans";
@@ -34,15 +45,26 @@ type Plan = {
 type Meal = {
   id: string; week: number; day: number; slot: string; name: string; prep_minutes: number | null;
   kcal: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
-  ingredients: string[] | null; instructions: string | null; photo_url: string | null;
+  ingredients: Ingredient[] | null; instructions: string | null; photo_url: string | null;
 };
+
+const sameSlot = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** ¿Se le pueden añadir alimentos? Las que llevan los macros a mano, no: el total dejaría de cuadrar. */
+const takesFoods = (m: Meal) => isFoodDish(m.ingredients) || (m.ingredients?.length === 0 && !Number(m.kcal));
+
+/** Lo abierto al lado del día (en el móvil, en su lugar). */
+type Aside =
+  | { kind: "add"; slot: string; /** comida a la que se añade; null = nueva */ target: string | null }
+  | { kind: "food"; mealId: string; index: number }
+  | { kind: "form" };
 
 /** Demo (sin Supabase): un plan de ejemplo en memoria para probar el editor. */
 const DEMO_PLAN: Plan = { id: "demo", title: "Plan de ejemplo", kcal_target: 1910, protein_g: 114, fat_g: 61, carbs_g: 209, weeks: 1, starts_on: null,
   client_id: "demo-client", goal: "mantenimiento", is_active: true };
 const demoMeals = (): Meal[] => demo.mealDay.meals.map((m, i) => ({
   id: `dm${i}`, week: 1, day: 1, slot: m.slot, name: m.name, prep_minutes: null,
-  kcal: m.kcal, protein_g: m.protein, fat_g: null, carbs_g: null,
+  kcal: m.kcal, protein_g: m.protein, fat_g: "fat" in m ? m.fat ?? null : null, carbs_g: "carbs" in m ? m.carbs ?? null : null,
   ingredients: m.ingredients, instructions: m.instructions, photo_url: m.photo_url,
 }));
 const demoId = () => `demo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -77,10 +99,11 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const [loading, setLoading] = useState(true);
   const photo = usePhotoDraft();
   const [me, setMe] = useState("");
-  // biblioteca de recetas (se carga al abrir "Añadir desde biblioteca" o "Guardar como receta")
+  // biblioteca de recetas (se carga al abrir "Guardar como receta")
   const [lib, setLib] = useState<{ categories: RecipeCategory[]; recipes: Recipe[] } | null>(null);
-  const [picker, setPicker] = useState(false);
-  const [pickCat, setPickCat] = useState<string | null>(null); // id, "none" = sin categoría
+  const [aside, setAside] = useState<Aside | null>(null);
+  const asideRef = useRef<HTMLDivElement>(null);
+  const [foodMsg, setFoodMsg] = useState<string | null>(null);
   // "Guardar como receta": comida elegida y categoría
   const [toRecipe, setToRecipe] = useState<{ meal: Meal; categoryId: string } | null>(null);
   const [rowMsg, setRowMsg] = useState<{ id: string; text: string } | null>(null);
@@ -95,7 +118,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     if (!me) sb.auth.getUser().then(({ data }) => setMe(data.user?.id || ""));
     const [{ data: p }, { data: ms }] = await Promise.all([
       sb.from("meal_plans").select("id,title,kcal_target,protein_g,fat_g,carbs_g,weeks,starts_on,client_id,goal,is_active").eq("id", id).maybeSingle(),
-      sb.from("meals").select("*").eq("meal_plan_id", id).order("week").order("day").order("slot"),
+      sb.from("meals").select("*").eq("meal_plan_id", id).order("week").order("day").order("slot").order("id"),
     ]);
     setPlan(p); setMeals((ms as Meal[]) || []);
     if (p?.client_id) {
@@ -116,16 +139,107 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const tot = (k: "kcal" | "protein_g" | "fat_g" | "carbs_g") =>
     round1(dayMeals.reduce((s, m) => s + (Number(m[k]) || 0), 0));
 
+  // en el móvil, lo que se abre ocupa el sitio del día: se ve desde arriba
+  useEffect(() => {
+    if (aside) asideRef.current?.scrollIntoView({ block: window.innerWidth < 1024 ? "start" : "nearest" });
+  }, [aside?.kind]);
+
+  function goTo(w: number, d: number) {
+    setWeek(w); setDay(d);
+    if (aside?.kind !== "form") setAside(null); // lo abierto era de otro día
+  }
+
+  // ---------- Alimentos del día ----------
+  function openAdd(slot: string) {
+    // sigue con la última comida hecha con alimentos; si ya tiene nombre propio (o es una receta), una nueva
+    const last = dayMeals.filter((m) => sameSlot(m.slot, slot) && takesFoods(m)).at(-1);
+    const auto = last && last.name === proposedName(last.ingredients ?? []);
+    setRowMsg(null); setEditing(null);
+    setAside({ kind: "add", slot, target: auto ? last.id : null });
+  }
+
+  /** Crea una comida en el día abierto; devuelve su id o null si falla. */
+  async function insertMeal(slot: string, dish: DishFields): Promise<string | null> {
+    const row = { week, day, slot, prep_minutes: null, ...dish };
+    const sb = getSupabase();
+    let saved: Meal;
+    if (!sb) saved = { id: demoId(), ...row };
+    else {
+      const { data, error } = await sb.from("meals").insert({ meal_plan_id: id, ...row }).select("*").single();
+      if (error) { console.error("[Nutrición]", error); return null; }
+      saved = data as Meal;
+    }
+    setMeals((ms) => [...ms, saved]);
+    return saved.id;
+  }
+
+  /** Guarda los alimentos de una comida con su total recalculado (y su nombre, si es el propuesto). */
+  async function saveIngredients(m: Meal, ingredients: Ingredient[]): Promise<boolean> {
+    const fields = { ingredients, ...dishTotals(ingredients), name: renamed(m.name, m.ingredients ?? [], ingredients) };
+    const sb = getSupabase();
+    if (sb) {
+      // .single(): si la RLS no deja (0 filas), da error en vez de callar
+      const { error } = await sb.from("meals").update(fields).eq("id", m.id).select("id").single();
+      if (error) { console.error("[Nutrición]", error); return false; }
+    }
+    setMeals((ms) => ms.map((x) => (x.id === m.id ? { ...x, ...fields } : x)));
+    return true;
+  }
+
+  async function addFood(food: SavedFood, grams: number): Promise<string | null> {
+    if (aside?.kind !== "add") return "No se pudo añadir.";
+    const item = toIngredient(food, grams);
+    const m = meals.find((x) => x.id === aside.target);
+    if (m) return (await saveIngredients(m, [...(m.ingredients ?? []), item])) ? null : "No se pudo añadir. Inténtalo de nuevo.";
+    const ingredients = [item];
+    const newId = await insertMeal(aside.slot, {
+      name: proposedName(ingredients), ingredients, ...dishTotals(ingredients), instructions: null, photo_url: null,
+    });
+    if (!newId) return "No se pudo añadir. Inténtalo de nuevo.";
+    setAside((a) => (a?.kind === "add" ? { ...a, target: newId } : a)); // lo siguiente, a la misma comida
+    return null;
+  }
+
+  /** La receta entra como una comida aparte de la franja: copia de una ración. */
+  async function addRecipe(r: Recipe): Promise<string> {
+    if (aside?.kind !== "add") return "No se pudo añadir.";
+    return (await insertMeal(aside.slot, recipeDish(r))) ? `Añadida: ${r.name} (1 ración)` : "No se pudo añadir la receta.";
+  }
+
+  async function changeGrams(m: Meal, index: number, grams: number) {
+    setSaving(true); setFoodMsg(null);
+    const ok = await saveIngredients(m, (m.ingredients ?? []).map((i, k) => (k === index && isFood(i) ? { ...i, qty: round1(grams) } : i)));
+    setSaving(false);
+    if (ok) setAside(null); else setFoodMsg("No se pudo guardar. Inténtalo de nuevo.");
+  }
+
+  /** Quita un alimento. Si era el último y la comida no tiene nada más suyo, se quita también. */
+  async function removeFood(m: Meal, index: number) {
+    if (saving || !del.confirm(`ing:${m.id}:${index}`)) return;
+    const rest = (m.ingredients ?? []).filter((_, k) => k !== index);
+    const bare = !rest.length && !m.photo_url && !m.instructions && m.name === proposedName(m.ingredients ?? []);
+    setSaving(true); setFoodMsg(null);
+    if (bare) {
+      const sb = getSupabase();
+      const failed = sb ? await deleteRow(sb, "meals", m.id) : null;
+      if (failed) setFoodMsg(failed);
+      else { setMeals((ms) => ms.filter((x) => x.id !== m.id)); setAside(null); }
+    } else if (await saveIngredients(m, rest)) setAside(null);
+    else setFoodMsg("No se pudo quitar. Inténtalo de nuevo.");
+    setSaving(false);
+  }
+
   /** Lee el formulario; null (y mensaje) si falta el nombre o una cifra no vale. */
   function readForm() {
     if (!name.trim()) { setMsg("Ponle nombre a la comida."); return null; }
+    const base = { slot, name: name.trim(), instructions: instructions.trim() || null };
+    if (editing && takesFoods(editing)) return base; // alimentos y totales, desde el día
     const [k, p, f, c] = [kcal, prot, fat, carbs].map(parseNum);
     if ([k, p, f, c].some((n) => Number.isNaN(n))) { setMsg("Revisa las macros: solo cifras, p. ej. 19,5."); return null; }
     return {
-      slot, name: name.trim(),
+      ...base,
       kcal: k ?? 0, protein_g: p ?? 0, fat_g: f ?? 0, carbs_g: c ?? 0,
       ingredients: toLines(ingredients),
-      instructions: instructions.trim() || null,
     };
   }
 
@@ -138,14 +252,14 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   async function add() {
     setMsg(null);
     const fields = readForm();
-    if (!fields) return;
+    if (!fields || !("kcal" in fields)) return;
     const sb = getSupabase();
     setSaving(true);
     const ph = await photo.commit(sb, me);
     if ("error" in ph) { setSaving(false); return; }
     if (!sb) {
       setMeals([...meals, { id: demoId(), week, day, prep_minutes: null, ...fields, photo_url: ph.url }]);
-      setSaving(false); clearForm();
+      setSaving(false); clearForm(); setAside(null);
       return;
     }
     const { error } = await sb.from("meals").insert({ meal_plan_id: id, week, day, ...fields, photo_url: ph.url });
@@ -156,7 +270,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
       setMsg("No se pudo añadir la comida.");
       return;
     }
-    clearForm();
+    clearForm(); setAside(null);
     load();
   }
 
@@ -168,26 +282,6 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     if (sb && "error" in next && next.error) setMsg("No se pudo cargar la biblioteca (¿falta la migración 0020?).");
     setLib(next);
     return next;
-  }
-
-  async function openPicker() {
-    setMsg(null);
-    setPicker(true);
-    const l = await ensureLibrary();
-    const groups = groupRecipes(l.categories, l.recipes);
-    setPickCat(groups[0] ? groups[0].category?.id ?? "none" : null);
-  }
-
-  /** Copia la receta en el formulario: Nathalie puede retocarla antes de Añadir. */
-  function pickRecipe(r: Recipe) {
-    setName(r.name);
-    setKcal(field(r.kcal)); setProt(field(r.protein_g)); setFat(field(r.fat_g)); setCarbs(field(r.carbs_g));
-    setIngredients((r.ingredients || []).join("\n"));
-    setInstructions(r.instructions || "");
-    photo.reset(r.photo_url);
-    setPicker(false);
-    setMsg(`"${r.name}" copiada al formulario: revísala y pulsa Añadir comida.`);
-    nameRef.current?.focus({ preventScroll: true });
   }
 
   async function startToRecipe(m: Meal) {
@@ -216,17 +310,28 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     setEditing(m);
     setSlot(m.slot); setName(m.name);
     setKcal(field(m.kcal)); setProt(field(m.protein_g)); setFat(field(m.fat_g)); setCarbs(field(m.carbs_g));
-    setIngredients((m.ingredients || []).join("\n"));
+    setIngredients((m.ingredients || []).filter((i) => typeof i === "string").join("\n"));
     setInstructions(m.instructions || "");
     photo.reset(m.photo_url);
-    setPicker(false);
-    // en el móvil el formulario está debajo de la lista
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    nameRef.current?.focus({ preventScroll: true });
+    showForm();
+  }
+
+  function showForm() {
+    setAside({ kind: "form" });
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      nameRef.current?.focus({ preventScroll: true });
+    });
+  }
+
+  function startManual() {
+    setMsg(null); setEditing(null); setSlot(slots[0]);
+    clearForm();
+    showForm();
   }
 
   function cancelEdit() {
-    setEditing(null); setMsg(null);
+    setEditing(null); setMsg(null); setAside(null);
     setSlot(slots[0]);
     clearForm();
   }
@@ -264,6 +369,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     if (!del.confirm(m.id)) return;
     const sb = getSupabase();
     if (editing?.id === m.id) cancelEdit();
+    else if ((aside?.kind === "food" && aside.mealId === m.id) || (aside?.kind === "add" && aside.target === m.id)) setAside(null);
     if (!sb) { setMeals(meals.filter((x) => x.id !== m.id)); return; }
     const failed = await deleteRow(sb, "meals", m.id);
     if (failed) { setRowMsg({ id: m.id, text: failed }); return; }
@@ -347,8 +453,75 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     load();
   }
 
+  const target = Number(plan?.kcal_target) || null;
+  const left = target ? round1(target - tot("kcal")) : 0;
+  // todas las franjas y, al final, las antiguas con otro nombre
+  const daySlots = [...slots, ...new Set(dayMeals.map((m) => m.slot).filter((x) => !slots.some((k) => sameSlot(k, x))))];
+  const openMeal = aside?.kind === "food" ? meals.find((m) => m.id === aside.mealId) : undefined;
+  const openItem = aside?.kind === "food" ? openMeal?.ingredients?.[aside.index] : undefined;
+  const byFoods = !!editing && takesFoods(editing);
+
   if (loading) return <p className="text-sm text-muted">Cargando…</p>;
   if (!plan) return <p className="text-sm text-muted">Plan no encontrado.</p>;
+
+  /** Una comida dentro de su franja, con sus acciones y sus alimentos. */
+  function mealRow(m: Meal) {
+    return (
+      <li key={m.id} className="py-3 last:pb-0">
+        <div className="flex items-start gap-2">
+          {m.photo_url && <DishThumb url={m.photo_url} alt="" size={40} />}
+          <div className="min-w-0 flex-1">
+            <p className="break-words text-sm font-medium">{m.name}</p>
+            <p className="mt-0.5 text-xs text-muted">
+              {num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}
+              {!takesFoods(m) && target ? ` · ${percentOf(Number(m.kcal) || 0, target)}` : ""}
+            </p>
+          </div>
+        </div>
+        {takesFoods(m) && (m.ingredients?.length ?? 0) > 0 && (
+          <div className="mt-1">
+            <FoodRows ingredients={m.ingredients!} target={target}
+              active={aside?.kind === "food" && aside.mealId === m.id ? aside.index : undefined}
+              onOpen={(index) => { setFoodMsg(null); setEditing(null); setAside({ kind: "food", mealId: m.id, index }); }} />
+          </div>
+        )}
+        <div className="-ml-2 flex items-center">
+          <button onClick={() => startEdit(m)} aria-label={`Editar ${m.name}`} title="Nombre, foto e instrucciones" aria-pressed={editing?.id === m.id}
+            className={`flex h-9 w-9 items-center justify-center rounded-full ${editing?.id === m.id ? "bg-raised text-accent" : "text-muted"}`}>
+            <Pencil {...ICON} />
+          </button>
+          <button onClick={() => duplicate(m)} aria-label={`Duplicar ${m.name}`} title="Duplicar"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-muted">
+            <Copy {...ICON} />
+          </button>
+          <button onClick={() => (toRecipe?.meal.id === m.id ? setToRecipe(null) : startToRecipe(m))}
+            aria-label={`Guardar ${m.name} como receta`} aria-expanded={toRecipe?.meal.id === m.id} title="Guardar como receta"
+            className={`flex h-9 w-9 items-center justify-center rounded-full ${toRecipe?.meal.id === m.id ? "bg-raised text-accent" : "text-muted"}`}>
+            <BookmarkPlus {...ICON} />
+          </button>
+          <DeleteButton armed={del.pending === m.id} onClick={() => remove(m)} label={`Quitar ${m.name}`} />
+        </div>
+        {toRecipe?.meal.id === m.id && (
+          <div className="mt-2 space-y-2 rounded-xl bg-raised p-3">
+            <p className="text-xs text-muted">Guardar como receta (una copia) en la categoría:</p>
+            <div className="flex items-center gap-2">
+              <select value={toRecipe.categoryId} aria-label="Categoría de la receta"
+                onChange={(e) => setToRecipe({ meal: m, categoryId: e.target.value })}
+                className="field min-w-0 flex-1 py-2">
+                <option value="">Sin categoría</option>
+                {(lib?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <button onClick={saveToRecipe} className="chip shrink-0 bg-ink text-bg">Guardar</button>
+              <button onClick={() => setToRecipe(null)} aria-label="Cancelar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted">
+                <X size={18} strokeWidth={1.75} aria-hidden />
+              </button>
+            </div>
+          </div>
+        )}
+        {rowMsg?.id === m.id && rowMsg.text && <p className="mt-1 text-xs text-accent" role="status">{rowMsg.text}</p>}
+      </li>
+    );
+  }
 
   return (
     <main className="space-y-8">
@@ -385,12 +558,12 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
 
       <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
         {/* ---------- Día ---------- */}
-        <div className="min-w-0 space-y-5">
+        <div className={`min-w-0 space-y-5 lg:block ${aside ? "hidden" : ""}`}>
           <div className="space-y-2">
             {weeks > 1 && (
               <div className="-mx-5 flex gap-1 overflow-x-auto px-5 lg:mx-0 lg:px-0" role="tablist" aria-label="Semanas">
                 {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
-                  <button key={w} onClick={() => setWeek(w)} role="tab" aria-selected={w === week} className={chip(w === week)}>
+                  <button key={w} onClick={() => goTo(w, day)} role="tab" aria-selected={w === week} className={chip(w === week)}>
                     Semana {w}
                   </button>
                 ))}
@@ -398,75 +571,60 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
             )}
             <div className="-mx-5 flex gap-1 overflow-x-auto px-5 lg:mx-0 lg:px-0" role="tablist" aria-label="Días">
               {[1, 2, 3, 4, 5, 6, 7].map((d) => (
-                <button key={d} onClick={() => setDay(d)} role="tab" aria-selected={d === day} className={chip(d === day)}>
+                <button key={d} onClick={() => goTo(week, d)} role="tab" aria-selected={d === day} className={chip(d === day)}>
                   Día {d}
                 </button>
               ))}
             </div>
           </div>
 
-          <section>
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
-              <p className="eyebrow">{weeks > 1 ? `Semana ${week} · ` : ""}Día {day} · {dayMeals.length} comidas</p>
-              <p className="text-xs text-muted">
-                <span className="figure text-sm text-ink">{fmtNum(tot("kcal"))}</span> kcal · P {fmtNum(tot("protein_g"))} · G {fmtNum(tot("fat_g"))} · C {fmtNum(tot("carbs_g"))}
-              </p>
+          <section className="space-y-3" aria-label={`${weeks > 1 ? `Semana ${week}, ` : ""}día ${day}`}>
+            <div className="space-y-3 border-b border-line pb-4">
+              <Figures cells={[
+                ["Prot", fmtNum(tot("protein_g"))], ["Grasa", fmtNum(tot("fat_g"))], ["Carbh", fmtNum(tot("carbs_g"))],
+                ["Objetivo", target ? num(target) : "—"], ["Calorías", fmtNum(tot("kcal"))],
+              ]} />
+              {target && (
+                <div className="space-y-1.5">
+                  <div role="progressbar" aria-label="Calorías del día" aria-valuemin={0} aria-valuemax={target}
+                    aria-valuenow={Math.min(tot("kcal"), target)} aria-valuetext={`${fmtNum(tot("kcal"))} de ${num(target)} kcal`}
+                    className="h-2 overflow-hidden rounded-full bg-raised">
+                    <div className={`h-full rounded-full ${left < 0 ? "bg-danger" : "bg-accent"}`}
+                      style={{ width: `${Math.min(100, (tot("kcal") / target) * 100)}%` }} />
+                  </div>
+                  <p className="flex justify-between text-xs text-muted">
+                    <span className={left < 0 ? "text-danger" : ""}>{left < 0 ? `Se pasa ${fmtNum(-left)} kcal` : `Quedan ${fmtNum(left)} kcal`}</span>
+                    <span>{percentOf(tot("kcal"), target)} del objetivo</span>
+                  </p>
+                </div>
+              )}
             </div>
-            {dayMeals.length === 0 ? (
-              <EmptyState icon={UtensilsCrossed}>Día vacío. Añade la primera comida.</EmptyState>
-            ) : (
-              <ul className="divide-y divide-line">
-                {dayMeals.map((m) => (
-                  <li key={m.id} className="py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="eyebrow">{m.slot}</p>
-                        <p className="mt-1 flex items-center gap-1.5 text-sm font-medium">
-                          <span className="truncate">{m.name}</span>
-                          {m.photo_url && <Camera size={14} strokeWidth={1.75} aria-label="Con foto" className="shrink-0 text-muted" />}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted">{num(m.kcal)} kcal · P {num(m.protein_g)} · G {num(m.fat_g)} · C {num(m.carbs_g)}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center">
-                        <button onClick={() => startEdit(m)} aria-label={`Editar ${m.name}`} aria-pressed={editing?.id === m.id}
-                          className={`flex h-9 w-9 items-center justify-center rounded-full ${editing?.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
-                          <Pencil {...ICON} />
-                        </button>
-                        <button onClick={() => duplicate(m)} aria-label={`Duplicar ${m.name}`} title="Duplicar"
-                          className="flex h-9 w-9 items-center justify-center rounded-full text-ink">
-                          <Copy {...ICON} />
-                        </button>
-                        <button onClick={() => (toRecipe?.meal.id === m.id ? setToRecipe(null) : startToRecipe(m))}
-                          aria-label={`Guardar ${m.name} como receta`} aria-expanded={toRecipe?.meal.id === m.id} title="Guardar como receta"
-                          className={`flex h-9 w-9 items-center justify-center rounded-full ${toRecipe?.meal.id === m.id ? "bg-raised text-accent" : "text-ink"}`}>
-                          <BookmarkPlus {...ICON} />
-                        </button>
-                        <DeleteButton armed={del.pending === m.id} onClick={() => remove(m)} label={`Quitar ${m.name}`} />
-                      </div>
-                    </div>
-                    {toRecipe?.meal.id === m.id && (
-                      <div className="mt-2 space-y-2 rounded-xl bg-surface p-3">
-                        <p className="text-xs text-muted">Guardar como receta (una copia) en la categoría:</p>
-                        <div className="flex items-center gap-2">
-                        <select value={toRecipe.categoryId} aria-label="Categoría de la receta"
-                          onChange={(e) => setToRecipe({ meal: m, categoryId: e.target.value })}
-                          className="field min-w-0 flex-1 bg-raised py-2">
-                          <option value="">Sin categoría</option>
-                          {(lib?.categories || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
-                        <button onClick={saveToRecipe} className="chip shrink-0 bg-ink text-bg">Guardar</button>
-                        <button onClick={() => setToRecipe(null)} aria-label="Cancelar" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted">
-                          <X size={18} strokeWidth={1.75} aria-hidden />
-                        </button>
-                        </div>
-                      </div>
-                    )}
-                    {rowMsg?.id === m.id && rowMsg.text && <p className="mt-1 text-xs text-accent" role="status">{rowMsg.text}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-3 flex flex-wrap gap-1">
+
+            {daySlots.map((sl) => {
+              const list = dayMeals.filter((m) => sameSlot(m.slot, sl));
+              const kc = round1(list.reduce((t, m) => t + (Number(m.kcal) || 0), 0));
+              return (
+                <section key={sl} className="card py-3" aria-label={sl}>
+                  <div className="flex items-center gap-3">
+                    <h2 className="eyebrow min-w-0 flex-1">{sl}</h2>
+                    {list.length > 0 && <p className="text-xs text-muted"><span className="figure text-base text-ink">{fmtNum(kc)}</span> kcal</p>}
+                    <button onClick={() => openAdd(sl)} aria-label={`Añadir a ${sl}`} title={`Añadir a ${sl}`}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-raised text-ink">
+                      <Plus {...ICON} />
+                    </button>
+                  </div>
+                  {list.length > 0 && (
+                    <ul className="mt-2 divide-y divide-line border-t border-line">
+                      {list.map((m) => mealRow(m))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+            <div className="flex flex-wrap gap-1">
+              <button onClick={startManual} className="chip gap-1.5 bg-surface text-ink">
+                <Pencil size={14} strokeWidth={1.75} aria-hidden /> Escribir una comida a mano
+              </button>
               <button onClick={copyDayToNext} className="chip gap-1.5 bg-surface text-ink">
                 <Copy size={14} strokeWidth={1.75} aria-hidden /> Copiar día {day} al {day + 1}
               </button>
@@ -479,68 +637,58 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
           </section>
         </div>
 
-        {/* ---------- Lateral: añadir y planificar ---------- */}
-        <div className="space-y-5">
+        {/* ---------- Lateral: lo abierto (en el móvil, en lugar del día) y planificación ---------- */}
+        <div ref={asideRef} className="min-w-0 scroll-mt-4 space-y-5">
+          {aside?.kind === "add" && (
+            <FoodPicker key={aside.slot} slot={aside.slot} onAdd={addFood} onRecipe={addRecipe}
+              header={(create) => {
+                const dishes = dayMeals.filter((m) => sameSlot(m.slot, aside.slot) && takesFoods(m));
+                return (
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => setAside(null)} aria-label="Volver al día"
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-muted">
+                        <ChevronLeft {...ICON} />
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-lg font-bold leading-tight">Añadir a {aside.slot}</h2>
+                        <p className="text-xs text-muted">
+                          {weeks > 1 ? `Semana ${week} · ` : ""}Día {day}
+                          {target ? (left < 0 ? ` · se pasa ${fmtNum(-left)} kcal` : ` · quedan ${fmtNum(left)} kcal`) : ` · ${fmtNum(tot("kcal"))} kcal`}
+                        </p>
+                      </div>
+                      <button onClick={create} className="chip shrink-0 bg-surface text-ink">Crear alimento</button>
+                    </div>
+                    {dishes.length > 0 && (
+                      <label className="flex items-center gap-2 text-xs text-muted">
+                        Plato
+                        <select value={aside.target ?? ""} onChange={(e) => setAside({ ...aside, target: e.target.value || null })}
+                          className="field min-w-0 flex-1 py-2">
+                          {dishes.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                          <option value="">Plato nuevo</option>
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              }} />
+          )}
+
+          {aside?.kind === "food" && openMeal && openItem && isFood(openItem) && (
+            <FoodSheet key={`${aside.mealId}:${aside.index}`} food={ingredientFood(openItem)} initialGrams={openItem.qty}
+              saving={saving} message={foodMsg} onClose={() => setAside(null)}
+              onSave={(g) => void changeGrams(openMeal, aside.index, g)}
+              onDelete={() => void removeFood(openMeal, aside.index)} deleteLabel="Quitar"
+              deleteArmed={del.pending === `ing:${aside.mealId}:${aside.index}`} />
+          )}
+
+          {aside?.kind === "form" && (
           <section ref={formRef} className="card scroll-mt-4 space-y-3">
             <p className="eyebrow">
               {editing
                 ? `Editar comida · ${weeks > 1 ? `semana ${editing.week || 1}, ` : ""}día ${editing.day}`
                 : `Añadir comida ${weeks > 1 ? `a la semana ${week}, día ${day}` : `al día ${day}`}`}
             </p>
-            {!editing && (picker ? (
-              <div className="space-y-2 rounded-xl bg-raised p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium">Elige una receta</p>
-                  <button onClick={() => setPicker(false)} aria-label="Cerrar la biblioteca"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-muted">
-                    <X size={18} strokeWidth={1.75} aria-hidden />
-                  </button>
-                </div>
-                {!lib ? (
-                  <p className="text-xs text-muted">Cargando…</p>
-                ) : lib.recipes.length === 0 ? (
-                  <p className="text-xs text-muted">
-                    Tu biblioteca está vacía. Crea recetas en <Link href="/coach/recetas" className="text-accent underline">Recetas</Link> o
-                    guarda una comida del plan con el icono de marcador.
-                  </p>
-                ) : (() => {
-                  const groups = groupRecipes(lib.categories, lib.recipes);
-                  const current = groups.find((g) => (g.category?.id ?? "none") === pickCat) ?? groups[0];
-                  return (
-                    <>
-                      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Categorías de recetas">
-                        {groups.map((g) => {
-                          const key = g.category?.id ?? "none";
-                          return (
-                            <button key={key} onClick={() => setPickCat(key)} role="tab" aria-selected={current === g}
-                              className={`${chip(current === g)} ${current === g ? "" : "bg-surface"}`}>
-                              {g.category?.name ?? "Sin categoría"}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      <ul className="max-h-72 divide-y divide-line overflow-y-auto">
-                        {current.recipes.map((r) => (
-                          <li key={r.id}>
-                            <button onClick={() => pickRecipe(r)} className="flex w-full items-center gap-3 py-2 text-left">
-                              <DishThumb url={r.photo_url} alt="" size={40} />
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm">{r.name}</span>
-                                <span className="block text-xs text-muted">{r.kcal != null ? `${num(r.kcal)} kcal` : "Sin kcal"}</span>
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  );
-                })()}
-              </div>
-            ) : (
-              <button onClick={openPicker} className="chip w-full justify-center gap-1.5 bg-raised text-ink">
-                <BookOpen size={14} strokeWidth={1.75} aria-hidden /> Añadir desde biblioteca
-              </button>
-            ))}
             <div className="flex gap-2">
               <select value={slot} onChange={(e) => setSlot(e.target.value)} aria-label="Momento"
                 className="field w-auto bg-raised">
@@ -550,11 +698,15 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                 placeholder="Nombre del plato" aria-label="Nombre del plato"
                 className="field min-w-0 flex-1 bg-raised" />
             </div>
+            {byFoods ? (
+              <p className="text-xs text-muted">Los alimentos y los gramos se cambian en el día: toca uno en su franja.</p>
+            ) : <>
             <MacroFields what="de la comida" values={[kcal, prot, fat, carbs]}
               onChange={(i, v) => [setKcal, setProt, setFat, setCarbs][i](v)} />
             <textarea value={ingredients} onChange={(e) => setIngredients(e.target.value)}
               placeholder={"Ingredientes (uno por línea):\n200 g lentejas\n100 g remolacha cocida"} rows={3}
               aria-label="Ingredientes" className="field bg-raised" />
+            </>}
             <textarea value={instructions} onChange={(e) => setInstructions(e.target.value)}
               placeholder="Instrucciones (opcional)" rows={2}
               aria-label="Instrucciones" className="field bg-raised" />
@@ -570,12 +722,17 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
                 </button>
               </div>
             ) : (
-              <button onClick={add} disabled={saving || photo.busy} className="btn-primary w-full">
-                <Plus size={18} strokeWidth={2.25} aria-hidden /> {saving ? "Añadiendo…" : "Añadir comida"}
-              </button>
+              <div className="flex gap-2">
+                <button onClick={add} disabled={saving || photo.busy} className="btn-primary flex-1">
+                  <Plus size={18} strokeWidth={2.25} aria-hidden /> {saving ? "Añadiendo…" : "Añadir comida"}
+                </button>
+                <button onClick={cancelEdit} className="chip bg-raised px-5 text-ink">Cancelar</button>
+              </div>
             )}
           </section>
+          )}
 
+          <div className={`space-y-5 lg:block ${aside ? "hidden" : ""}`}>
           <section className="card space-y-3">
             <p className="eyebrow">Planificación</p>
             <select value={planGoal} onChange={(e) => setPlanGoal(e.target.value)} aria-label="Objetivo del plan"
@@ -605,6 +762,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
           </section>
 
           <NotesEditor table="meal_plans" id={id} />
+          </div>
         </div>
       </div>
     </main>
