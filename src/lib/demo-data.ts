@@ -3,10 +3,16 @@
 
 import type { Measurement } from "@/lib/measurements";
 import type { Recipe, RecipeCategory } from "@/lib/recipes";
+import type { FoodIngredient, Ingredient } from "@/lib/ingredientText"; // sin lib/ingredients: esto lo cargan las pantallas de la clienta
 import type { FoodUse, SavedFood } from "@/lib/foods";
 import type { PlanSummary } from "@/lib/mealPlans";
 import type { ReviewRow } from "@/lib/reviews";
 import { toDay, type LoadLog } from "@/lib/progress";
+
+const demoFood = (food_id: string, name: string, qty: number, kcal100: number, protein100: number, fat100: number, carbs100: number): FoodIngredient =>
+  ({ name, qty, unit: "g", food_id, kcal100, protein100, fat100, carbs100 });
+const POLLO = (g: number) => demoFood("f1", "Pechuga de pollo", g, 110, 23, 1.5, 0);
+const ARROZ = (g: number) => demoFood("f2", "Arroz basmati crudo", g, 350, 8, 0.8, 77.5);
 
 export const demo = {
   client: { name: "Laura", coach: "NEA FITNESS" },
@@ -68,8 +74,9 @@ export const demo = {
         ingredients: ["- 60 g pan integral", "- 40 g jamón serrano", "- 1 tomate rallado", "- 5 ml aceite de oliva"],
         instructions: "Tuesta el pan, unta el tomate y añade el jamón y un hilo de aceite.",
         photo_url: "/demo/plato-tostada.svg" },
-      { slot: "Almuerzo", name: "Arroz blanco, contramuslo y verduras", kcal: 734, protein: 33,
-        ingredients: ["70 g arroz blanco", "150 g contramuslo de pollo", "200 g verduras salteadas"], instructions: null, photo_url: null },
+      // hecha con alimentos: sus macros son la suma
+      { slot: "Almuerzo", name: "Pechuga de pollo con arroz basmati", kcal: 410, protein: 40.1, fat: 2.9, carbs: 54.3,
+        ingredients: [POLLO(150), ARROZ(70)] as Ingredient[], instructions: null, photo_url: null },
       { slot: "Snack", name: "Queso fresco batido, fruta y frutos secos", kcal: 486, protein: 34,
         ingredients: ["150 g queso fresco batido", "1 plátano", "20 g nueces"], instructions: null, photo_url: null },
       { slot: "Cena", name: "Ensalada de lentejas, remolacha, atún y feta", kcal: 486, protein: 34,
@@ -155,7 +162,7 @@ export function demoLibrary(): { id: string; name: string; muscle_group: string;
 }
 
 /**
- * Biblioteca de recetas de demo (panel de la coach): dos categorías y tres
+ * Biblioteca de recetas de demo (panel de la coach): dos categorías y cuatro
  * recetas. Las fotos son ilustraciones propias en public/demo/.
  */
 export function demoRecipeLibrary(): { categories: RecipeCategory[]; recipes: Recipe[] } {
@@ -165,16 +172,18 @@ export function demoRecipeLibrary(): { categories: RecipeCategory[]; recipes: Re
       { id: "rc2", name: "Comidas 500 kcal", position: 2 },
     ],
     recipes: [
-      { id: "r1", category_id: "rc1", name: "Tostada de jamón serrano y tomate",
+      { id: "r1", category_id: "rc1", servings: 1, name: "Tostada de jamón serrano y tomate",
         kcal: 310, protein_g: 18, fat_g: 9.5, carbs_g: 38,
         ingredients: ["- 60 g pan integral", "- 40 g jamón serrano", "- 1 tomate rallado", "- 5 ml aceite de oliva"],
         instructions: "Tuesta el pan, unta el tomate y añade el jamón y un hilo de aceite.",
         photo_url: "/demo/plato-tostada.svg" },
-      { id: "r2", category_id: "rc1", name: "Yogur griego con fruta y avena",
+      { id: "r2", category_id: "rc1", servings: 1, name: "Yogur griego con fruta y avena",
         kcal: 295, protein_g: 21, fat_g: 6, carbs_g: 39.5,
         ingredients: ["200 g yogur griego 0 %", "30 g copos de avena", "100 g frutos rojos"],
         instructions: null, photo_url: null },
-      { id: "r3", category_id: "rc2", name: "Ensalada de lentejas, atún y feta",
+      { id: "r4", category_id: "rc2", servings: 2, name: "Pollo con arroz",
+        kcal: 410, protein_g: 40.1, fat_g: 2.9, carbs_g: 54.3, ingredients: [POLLO(300), ARROZ(140)], instructions: "Cuece el arroz y haz el pollo a la plancha.", photo_url: null },
+      { id: "r3", category_id: "rc2", servings: 1, name: "Ensalada de lentejas, atún y feta",
         kcal: 486, protein_g: 34, fat_g: 14, carbs_g: 52,
         ingredients: ["200 g lentejas cocidas", "100 g remolacha cocida", "1 lata de atún al natural", "30 g queso feta"],
         instructions: "Mezcla todo y aliña con limón, sal y pimienta.",

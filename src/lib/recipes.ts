@@ -3,19 +3,22 @@
 // de su plan, que son COPIAS (cambiar o borrar una receta no toca los planes).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { dishTotals, isFoodDish, perServing, type Ingredient } from "@/lib/ingredients";
 import { compressImage, MAX_IMAGE_BYTES, MAX_RAW_IMAGE_BYTES } from "@/lib/media";
 
 export type RecipeCategory = { id: string; name: string; position: number };
 export type Recipe = {
   id: string; category_id: string | null; name: string;
+  /** raciones que salen; los ingredientes son de la receta entera y los macros, de UNA ración */
+  servings: number;
   kcal: number | null; protein_g: number | null; fat_g: number | null; carbs_g: number | null;
-  ingredients: string[] | null; instructions: string | null; photo_url: string | null;
+  ingredients: Ingredient[] | null; instructions: string | null; photo_url: string | null;
 };
 /** Campos que pasan de una receta a una comida y al revés. */
-export type DishFields = Omit<Recipe, "id" | "category_id">;
+export type DishFields = Omit<Recipe, "id" | "category_id" | "servings">;
 
 export const RECIPE_BUCKET = "recipe-photos";
-export const RECIPE_SELECT = "id,category_id,name,kcal,protein_g,fat_g,carbs_g,ingredients,instructions,photo_url";
+export const RECIPE_SELECT = "id,category_id,name,servings,kcal,protein_g,fat_g,carbs_g,ingredients,instructions,photo_url";
 
 /** Lado mayor de la foto guardada: nítida en la ficha del plato y ligera en el móvil (~100-200 KB). */
 const PHOTO_SIDE = 1000;
@@ -34,12 +37,25 @@ export function dishOf(r: DishFields): DishFields {
   };
 }
 
+/** Receta → comida: una ración, con los gramos repartidos y sus totales. */
+export function recipeDish(r: Recipe): DishFields {
+  if (!isFoodDish(r.ingredients)) return dishOf(r);
+  const ingredients = perServing(r.ingredients!, r.servings);
+  return { ...dishOf(r), ingredients, ...dishTotals(ingredients) };
+}
+
 /** Categorías (por su orden) y recetas (por nombre) de la coach que ha iniciado sesión. */
 export async function fetchLibrary(sb: SupabaseClient) {
-  const [{ data: cats, error: e1 }, { data: recs, error: e2 }] = await Promise.all([
+  const [{ data: cats, error: e1 }, first] = await Promise.all([
     sb.from("recipe_categories").select("id,name,position").order("position").order("created_at"),
     sb.from("recipes").select(RECIPE_SELECT).order("name"),
   ]);
+  let { data: recs, error: e2 } = first as { data: unknown[] | null; error: typeof first.error };
+  if (e2?.code === "42703") { // sin la 0030 aún no hay raciones: se leen igual
+    const old = await sb.from("recipes").select(RECIPE_SELECT.replace("servings,", "")).order("name");
+    recs = (old.data as unknown as Recipe[] | null)?.map((r) => ({ ...r, servings: 1 })) ?? null;
+    e2 = old.error;
+  }
   if (e1 || e2) console.error("[Recetas]", e1 || e2);
   return {
     categories: (cats as RecipeCategory[]) || [],
