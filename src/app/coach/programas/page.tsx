@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Copy, FileUp, LayoutTemplate, Dumbbell } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
+import { activateProgram, copyProgram } from "@/lib/programs";
 import { isNew } from "@/lib/dates";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
@@ -82,41 +83,12 @@ export default function Programas() {
     setMsg(null); setBusy(true);
     const sb = getSupabase();
     if (!sb) { setBusy(false); return; }
-    const { data: u } = await sb.auth.getUser();
-    if (!u.user) { setBusy(false); setMsg("Inicia sesión como entrenadora para crear."); return; }
     const asTemplate = target === "template";
-    const newTitle = asTemplate
-      ? `${source.title} (plantilla)`
-      : source.title;
-
-    // las indicaciones para la clienta también se copian
-    const { data: src } = await sb.from("programs").select("notes").eq("id", source.id).maybeSingle();
-    const { data: np, error: e1 } = await sb.from("programs").insert({
-      coach_id: u.user!.id,
-      client_id: asTemplate ? null : target,
-      title: newTitle,
-      weeks: source.weeks,
-      days_per_week: source.days_per_week,
-      is_template: asTemplate,
-      notes: src?.notes ?? null,
-    }).select("id").single();
-    if (e1 || !np) { setBusy(false); setMsg("No se pudo crear la copia."); return; }
-
-    const { data: rows, error: e2 } = await sb.from("program_exercises")
-      .select("exercise_id,week,day,position,set_scheme,set_type,rest_seconds,coach_notes,hidden")
-      .eq("program_id", source.id);
-    if (e2) { setBusy(false); setMsg("Copia creada, pero no se pudieron leer los ejercicios."); return; }
-
-    if (rows && rows.length) {
-      const { error: e3 } = await sb.from("program_exercises").insert(
-        rows.map((r) => ({ ...r, program_id: np.id }))
-      );
-      if (e3) { setBusy(false); setMsg("Copia creada, pero falló el copiado de ejercicios."); return; }
-    }
+    const copy = await copyProgram(sb, source.id, asTemplate ? null : target, asTemplate ? `${source.title} (plantilla)` : source.title);
+    if ("error" in copy) { setBusy(false); setMsg(copy.error); return; }
     // una copia asignada a una clienta pasa a ser su programa activo
     if (!asTemplate) {
-      const { error: e4 } = await sb.rpc("set_active_program", { p_program_id: np.id });
-      if (e4) {
+      if (!(await activateProgram(sb, copy.id))) {
         setBusy(false); setDupOpen(null);
         setMsg("Copia creada, pero no se pudo marcar como activa.");
         load(); return;
@@ -134,9 +106,9 @@ export default function Programas() {
     setMsg(null); setBusy(true);
     const sb = getSupabase();
     if (!sb) { setBusy(false); return; }
-    const { error } = await sb.rpc("set_active_program", { p_program_id: p.id });
+    const ok = await activateProgram(sb, p.id);
     setBusy(false);
-    if (error) { setMsg("No se pudo activar el programa."); return; }
+    if (!ok) { setMsg("No se pudo activar el programa."); return; }
     setMsg(`“${p.title}” es ahora el programa activo de ${clientName(p.client_id)}.`);
     load();
   }
@@ -263,6 +235,7 @@ export default function Programas() {
         <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
           <LayoutTemplate size={14} strokeWidth={2} aria-hidden /> Plantillas ({templates.length})
         </p>
+        <Link href="/coach/plantillas" className="mt-2 inline-block text-xs font-medium text-accent underline underline-offset-2">Ver todas en Plantillas</Link>
         {loading ? <p className="py-3 text-sm text-muted">Cargando…</p>
         : templates.length === 0 ? (
           <p className="py-3 text-sm text-muted">
