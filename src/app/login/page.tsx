@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { afterLogin, homePath } from "@/lib/auth";
+import { afterLogin, homePath, loginErrorText, normalizeEmail } from "@/lib/auth";
 
 export default function Login() {
   const router = useRouter();
@@ -19,10 +19,10 @@ export default function Login() {
     const sb = getSupabase();
     if (!sb) { router.replace("/"); return; } // modo demo: entra directo
     setLoading(true); setError(null);
-    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    const { data, error } = await sb.auth.signInWithPassword({ email: normalizeEmail(email), password });
     if (error || !data.user) {
       setLoading(false);
-      setError("Correo o contraseña incorrectos. Revisa e inténtalo de nuevo.");
+      setError(loginErrorText(error));
       return;
     }
     const home = await homePath(sb, data.user.id);

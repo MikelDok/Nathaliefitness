@@ -1,5 +1,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+/** Correo tal y como está en la cuenta: el iPhone añade un espacio al autocompletar y, a veces, una mayúscula. */
+export const normalizeEmail = (s: string): string => s.replace(/\s+/g, "").toLowerCase();
+
+/** Motivo por el que no se ha podido entrar, para enseñarlo en el login. */
+export function loginErrorText(e: { name?: string; status?: number; code?: string } | null): string {
+  if (e?.status === 429 || e?.code?.startsWith("over_")) {
+    return "Demasiados intentos seguidos. Espera unos minutos y vuelve a probar.";
+  }
+  // supabase-js usa este error si no hay respuesta (sin red) o el servidor no está disponible
+  if (e?.name === "AuthRetryableFetchError" || (e?.status ?? 0) >= 500) {
+    return "No hay conexión. Comprueba tu internet e inténtalo de nuevo.";
+  }
+  return "Correo o contraseña incorrectos. Revisa e inténtalo de nuevo.";
+}
+
 /** Pantalla de inicio según el rol: la entrenadora va a su panel, la clienta a sus pestañas. */
 export async function homePath(sb: SupabaseClient, userId: string): Promise<string> {
   const { data } = await sb.from("profiles").select("role").eq("id", userId).maybeSingle();
