@@ -15,17 +15,19 @@ const MAX_GRAMS = 10000;
  * al teclear. Móntala con `key` por alimento: la cantidad inicial solo se lee
  * al abrir.
  */
-export default function FoodSheet({ food, initialGrams, saving, message, onSave, onClose, onEdit, onDelete, deleteArmed }: {
-  food: Food;
+export default function FoodSheet({ food, initialGrams, saving, message, onSave, onClose, onEdit, onDelete, deleteArmed, deleteLabel = "Borrar" }: {
+  /** sin `source`: valores copiados en una comida o receta */
+  food: Omit<Food, "source"> & Partial<Pick<Food, "source">>;
   initialGrams: number;
   saving: boolean;
   message: string | null;
   onSave: (grams: number) => void;
   onClose: () => void;
-  /** solo en los alimentos propios */
+  /** editar, solo en los alimentos propios */
   onEdit?: () => void;
   onDelete?: () => void;
   deleteArmed?: boolean;
+  deleteLabel?: string;
 }) {
   const [raw, setRaw] = useState(String(initialGrams).replace(".", ","));
   const grams = parseNum(raw);
@@ -56,7 +58,7 @@ export default function FoodSheet({ food, initialGrams, saving, message, onSave,
             <Pencil {...ICON} />
           </button>
         )}
-        {onDelete && <DeleteButton armed={!!deleteArmed} onClick={onDelete} label={`Borrar ${food.name}`} />}
+        {onDelete && <DeleteButton armed={!!deleteArmed} onClick={onDelete} label={`${deleteLabel} ${food.name}`} />}
       </div>
 
       <label className="block">
@@ -93,7 +95,7 @@ export default function FoodSheet({ food, initialGrams, saving, message, onSave,
         <p>
           Por 100 g: {fmtNum(Number(food.kcal))} kcal · P {fmtNum(Number(food.protein_g))} · G {fmtNum(Number(food.fat_g))} · C {fmtNum(Number(food.carbs_g))}
         </p>
-        <p>
+        {!food.source ? <p>Valores copiados al añadirlo: no cambian si luego editas el alimento.</p> : <p>
           Fuente:{" "}
           {food.source === "off" && food.source_ref ? (
             <a href={`https://es.openfoodfacts.org/product/${encodeURIComponent(food.source_ref)}`} target="_blank" rel="noopener noreferrer"
@@ -104,7 +106,7 @@ export default function FoodSheet({ food, initialGrams, saving, message, onSave,
           ) : SOURCE_LABEL[food.source]}
           {food.source === "off" && " (licencia ODbL)"}
           {food.source === "bls" && " (CC BY 4.0; nombre traducido)"}
-        </p>
+        </p>}
       </div>
     </form>
   );

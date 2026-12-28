@@ -172,13 +172,19 @@ export async function fetchMine(sb: SupabaseClient): Promise<SavedFood[]> {
   return (data as SavedFood[]) || [];
 }
 
-/** Usados recientemente, sin repetir alimento (puede tener una fila por franja). */
-export async function fetchHistory(sb: SupabaseClient): Promise<{ uses: FoodUse[]; error: boolean }> {
-  const { data, error } = await sb.from("food_usage")
+/**
+ * Usados recientemente, sin repetir alimento (puede tener una fila por
+ * franja). Con `slot`, primero los de esa franja, con los gramos que se le
+ * pusieron en ella.
+ */
+export async function fetchHistory(sb: SupabaseClient, slot = ""): Promise<{ uses: FoodUse[]; error: boolean }> {
+  const recent = () => sb.from("food_usage")
     .select(`last_grams,last_used_at,food:foods(${FOOD_SELECT})`)
     .order("last_used_at", { ascending: false }).limit(100);
+  const results = await Promise.all(slot ? [recent().eq("slot", slot), recent()] : [recent()]);
+  const error = results.find((r) => r.error)?.error;
   if (error) console.error("[Alimentos]", error);
-  const rows = (data as unknown as { last_grams: number; last_used_at: string; food: SavedFood | null }[]) || [];
+  const rows = results.flatMap((r) => (r.data as unknown as { last_grams: number; last_used_at: string; food: SavedFood | null }[]) || []);
   const seen = new Set<string>();
   const uses: FoodUse[] = [];
   for (const r of rows) {
@@ -190,7 +196,7 @@ export async function fetchHistory(sb: SupabaseClient): Promise<{ uses: FoodUse[
 }
 
 /** Guarda en foods un producto de OFF la primera vez que se usa; si ya estaba, devuelve el guardado. */
-async function ensureSaved(sb: SupabaseClient, coachId: string, food: Food): Promise<SavedFood | null> {
+export async function ensureSaved(sb: SupabaseClient, coachId: string, food: Food): Promise<SavedFood | null> {
   if (food.id) return food as SavedFood;
   const saved = food.source_ref ? await findByCode(sb, food.source_ref) : null;
   if (saved) return saved;
