@@ -130,8 +130,10 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   `npm run dev`. Pruebas en script: `node scripts/probar-categorias.mjs`
   (categorías de la lista de la compra), `node scripts/probar-revisiones.mjs`
   (fechas de las revisiones), `node scripts/probar-push.mjs` (envío de
-  avisos push, sin red ni datos reales) y `node scripts/probar-alimentos.mjs`
-  (macros por gramos y productos de Open Food Facts).
+  avisos push, sin red ni datos reales), `node scripts/probar-alimentos.mjs`
+  (macros por gramos y productos de Open Food Facts) y
+  `node scripts/probar-dieta.mjs` (ingredientes con alimentos, totales,
+  raciones y suma en la lista de la compra).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -387,6 +389,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `groupByCategory` en `src/lib/shopping.ts`; lo usan las dos pantallas,
   la hoja impresa y el texto de WhatsApp (cabeceras `*Categoría*`). La
   clienta agrupa lo pendiente; lo comprado sigue en una lista aparte.
+  Los alimentos de la base se suman por `food_id`.
   **Si algo cae en "Otros", añade la palabra en `CATEGORY_KEYWORDS`**
   (mismo archivo), en la categoría que toque: da igual tildes, mayúsculas
   y singular/plural ("tomate" vale para "Tomates"). Reglas: se comparan
@@ -487,8 +490,8 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
     historial y borra los marcados "No").
   - `food_usage`: historial por alimento y franja (`slot` '' = sin franja).
     Se apunta con la RPC `register_food_use`. Borrar un alimento borra su
-    historial. Guardar en la ficha solo apunta el uso; el editor del día
-    (encargo 11) lo conectará a la dieta.
+    historial. En Alimentos, Guardar solo apunta el uso; en el día de la
+    dieta, además, añade el alimento.
   - **Open Food Facts**: va por `/api/alimentos` (`src/lib/offServer.ts`,
     solo coaches) porque el navegador no deja fijar el `User-Agent` que
     piden. Límites: 10 búsquedas y 15 fichas por minuto e IP, y **prohíben
@@ -499,6 +502,33 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
     4 valores o con valores imposibles. Se guardan en `foods` la primera vez
     que se usan. Licencia ODbL: la ficha cita y enlaza la fuente.
   - Prueba: `node scripts/probar-alimentos.mjs`.
+- **Día de la dieta con alimentos** (0030, `/coach/nutricion/[id]`): la
+  coach busca un alimento, pone los gramos y Guardar; todo se suma solo.
+  - **Ingredientes** (`meals.ingredients` y `recipes.ingredients`, jsonb), dos
+    formatos que conviven: **texto** ("200 g lentejas": comidas a mano o
+    importadas, macros a mano) y **alimento en gramos** `{name, qty, unit:"g",
+    food_id, kcal100, protein100, fat100, carbs100}`, con una COPIA de los
+    valores: editar o borrar el alimento no cambia la dieta. **Todo lo que lea
+    ingredientes debe aceptar los dos** (`Ingredient`, `isFood`,
+    `ingredientText` en `src/lib/ingredientText.ts`, que es lo único que
+    importan las pantallas de la clienta; el cálculo está en
+    `src/lib/ingredients.ts`). La clienta ve "150 g Pechuga de pollo", nunca
+    kcal; los valores por 100 g sí van en la respuesta de la API
+    (presentación, no seguridad, como los macros).
+  - Con alimentos, los totales son la suma de sus filas ya redondeadas y se
+    guardan en las columnas de siempre. Una comida de texto no admite
+    alimentos: el + de su franja crea otra.
+  - El + sigue con la última comida de la franja si aún tiene el nombre
+    propuesto; si tiene nombre propio (o es una receta), crea una nueva. Se
+    cambia en el selector "Plato". El nombre propuesto (`proposedName`) se
+    actualiza solo hasta que ella lo cambia. Quitar el último alimento borra
+    la comida si no tiene nada más suyo.
+  - Objetivo = `meal_plans.kcal_target`; sin él, ni barra ni %.
+  - "Escribir una comida a mano" conserva el formulario de siempre.
+- **`FoodPicker`** (`components/FoodPicker.tsx`) es el buscador único (historial,
+  búsqueda, escáner, crear alimento, recetas): lo usan Alimentos, el día y las
+  recetas. No copiarlo. Con `slot`, el historial pone primero lo usado en esa
+  franja y apunta ahí el uso.
 - **Biblioteca de recetas** (0020, `/coach/recetas`, 8ª pestaña del panel):
   `recipe_categories` (secciones propias de Nathalie, nombre libre y
   `position`; flechas para ordenar) y `recipes` (nombre, `kcal`/`protein_g`/
@@ -510,8 +540,11 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `src/lib/recipes.ts`; foto y miniatura en `components/RecipePhoto.tsx`
   (`usePhotoDraft`: la foto elegida se comprime a 1000 px y **se sube al
   guardar**, no al elegirla); macros con `parseNum` y `MacroFields`.
-  **Regla de copiar**: al añadir una receta a un plan ("Añadir desde
-  biblioteca" en el editor) se COPIA en `meals`; cambiar o borrar la receta
+  Desde la 0030 las recetas se hacen con alimentos: `recipes.servings`
+  (raciones, 1-50), **ingredientes de la receta entera y macros de UNA
+  ración**. Las guardadas desde una comida de texto se editan a mano.
+  **Regla de copiar**: al añadir una receta a un plan (pestaña Recetas del
+  buscador) se COPIA una ración en `meals` (`recipeDish`); cambiar o borrar la receta
   después no toca los planes. Al revés, "Guardar como receta" en cada
   comida crea una receta copia. Duplicar comida, copiar día y copiar semana
   conservan `photo_url`.
@@ -661,9 +694,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0024 | Avisos push del chat: `pg_net`, `push_subscriptions` (RLS solo las suyas), RPC `save_push_subscription` y trigger `messages_push` (URL y secreto en Vault) |
 
-| 0025 | Base de alimentos: `foods` (por 100 g; base común con `coach_id` null + los de la coach), `food_usage` (historial), RPC `register_food_use`, `unaccent` + `pg_trgm`. Solo coach; clientas y anon sin acceso. **Pendiente de aplicar** |
+| 0025 | Base de alimentos: `foods` (por 100 g; base común con `coach_id` null + los de la coach), `food_usage` (historial), RPC `register_food_use`, `unaccent` + `pg_trgm`. Solo coach; clientas y anon sin acceso. Aplicada (diciembre 2026) |
 
-| 0026 | Base común de alimentos: 758 genéricos del BLS 4.0 (`source = 'bls'`, `coach_id` null) y `bls` en el check de `foods.source`. **Pendiente de aplicar** |
+| 0026 | Base común de alimentos: 758 genéricos del BLS 4.0 (`source = 'bls'`, `coach_id` null) y `bls` en el check de `foods.source`. Aplicada (diciembre 2026) |
 
 | 0027 | Indicaciones del plan de comidas: `meal_plans.notes` y `duplicate_meal_plan` las copia. Aplicada (diciembre 2026) |
 
@@ -671,13 +704,15 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0029 | Reparar Storage: los 3 buckets (`progress-photos`, `chat-media`, `recipe-photos`), las 11 policies de `storage.objects` (0005, 0010, 0020) y `in_chat_thread` / `recipe_photo_in_use`. **APLICADA** a mano en producción (28/12/2026). **Si se vacía Storage, ejecutar la 0029** (los archivos no se recuperan) |
 
-**La siguiente es `0030_…`.**
+| 0030 | Recetas nuevas: `recipes.servings` y **borrado de todas las recetas y categorías** (solo la primera vez que se ejecuta; no toca `meals`). **Pendiente de aplicar** |
+
+**La siguiente es `0031_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0028): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0030): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
