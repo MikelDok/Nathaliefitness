@@ -285,15 +285,15 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
         <Link href={`/coach/clientes/${id}/pagos`} className="chip gap-1.5 bg-surface text-ink">
           <Wallet size={16} strokeWidth={1.75} aria-hidden /> Pagos
         </Link>
+        {(measurements.length > 0 || photos.length > 0) && (
+          <Link href={`/coach/clientes/${id}/informe`} className="chip gap-1.5 bg-surface text-ink">
+            <Printer size={16} strokeWidth={1.75} aria-hidden /> Informe PDF
+          </Link>
+        )}
         {measurements.length > 0 && (
-          <>
-            <Link href={`/coach/clientes/${id}/informe`} className="chip gap-1.5 bg-surface text-ink">
-              <Printer size={16} strokeWidth={1.75} aria-hidden /> Informe
-            </Link>
             <button onClick={exportExcel} disabled={exporting} className="chip gap-1.5 bg-surface text-ink disabled:opacity-60">
               <FileSpreadsheet size={16} strokeWidth={1.75} aria-hidden /> {exporting ? "Generando…" : "Excel"}
             </button>
-          </>
         )}
       </nav>
 

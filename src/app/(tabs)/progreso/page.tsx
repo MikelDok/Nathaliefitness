@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Eye, NotebookPen, Ruler } from "lucide-react";
+import Link from "next/link";
+import { Camera, Eye, FileDown, NotebookPen, Ruler } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { requireAuth } from "@/lib/config";
@@ -209,7 +210,11 @@ export default function Progreso() {
   return (
     <main className="space-y-7">
       <div className="space-y-2">
-        <PageHeader eyebrow="Mi recorrido" title="Progreso" />
+        <PageHeader eyebrow="Mi recorrido" title="Progreso" right={(measurements.length > 0 || photos.length > 0) && (
+          <Link href="/progreso/pdf" aria-label="Descargar PDF de mi evolución" className="chip shrink-0 gap-1.5 bg-surface text-ink">
+            <FileDown size={16} strokeWidth={1.75} aria-hidden /> PDF
+          </Link>
+        )} />
         <ReviewLine status={review} />
       </div>
 
