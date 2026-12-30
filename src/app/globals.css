@@ -31,7 +31,7 @@
 /* Tema claro: mismos tokens redefinidos; todo lo que usa var(--color-…) cambia solo.
    Contraste AA (≥ 4,5:1) de ink, muted, accent, accent2, ok y danger sobre bg,
    surface, raised y su tinte al 15 %. */
-html[data-theme="light"] {
+html[data-theme="light"], .sheet {
   --color-bg: #efede8;          /* hueso: las tarjetas blancas destacan 1,17:1 */
   --color-surface: #ffffff;
   --color-raised: #e4e1da;
@@ -141,10 +141,16 @@ h1 { font-family: var(--font-display); font-weight: 700; text-transform: upperca
 /* títulos que reciben el foco por código (cambio de pantalla): sin anillo, no son controles */
 h1[tabindex="-1"]:focus-visible { outline: none; }
 
+/* Hoja de los PDF: papel blanco con los tokens del tema claro en los dos temas
+   (arriba comparte la regla) y nada por debajo de 11 pt. */
+.sheet { background: #fff; color: var(--color-ink); font-size: 11pt; line-height: 1.4; }
+.sheet .eyebrow { font-size: 11pt; letter-spacing: 0.08em; }
+
 /* Impresión (informe de progreso de la ficha): papel blanco, sin cromo. */
 @media print {
   html, body { background: #fff; color: #111; color-scheme: light; }
-  @page { margin: 14mm; }
+  @page { size: A4; margin: 14mm; }
+  .status-bar-strip { display: none !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
