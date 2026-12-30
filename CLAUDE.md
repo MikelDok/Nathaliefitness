@@ -786,13 +786,13 @@ recetas): dan OK si quedan bloqueadas.
 ## Variables de entorno (`.env.local`, y las mismas en Vercel)
 ```
 NEXT_PUBLIC_SUPABASE_URL=https://<proyecto>.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<clave anon>
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<clave publishable, sb_publishable_…>
 NEXT_PUBLIC_REQUIRE_AUTH=false   # opcional: fuerza el modo demo
 # Avisos push (0024). Solo NEXT_PUBLIC_VAPID_PUBLIC_KEY es pública.
 NEXT_PUBLIC_VAPID_PUBLIC_KEY=<clave pública VAPID>
 VAPID_PRIVATE_KEY=<clave privada VAPID>          # SECRETA
 VAPID_SUBJECT=mailto:<correo de contacto>        # o https://<dominio>
-SUPABASE_SERVICE_ROLE_KEY=<service_role>         # SECRETA, solo servidor
+SUPABASE_SERVICE_ROLE_KEY=<clave secret, sb_secret_…>  # SECRETA, solo servidor
 PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
 ```
 - Claves VAPID: `npx web-push generate-vapid-keys` (una vez; si se
@@ -803,10 +803,17 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   y `select vault.create_secret('<PUSH_WEBHOOK_SECRET>', 'push_webhook_secret');`
   (para cambiarlos, `vault.update_secret(id, valor)`).
 - Sin las variables de push, la app funciona igual y la ruta responde 503.
-- **Usa la clave `anon` legacy** (JWT que empieza por `eyJ…`, en Supabase →
-  Project Settings → API Keys → *Legacy API keys*). Es la que está configurada
-  y probada; no cambiarla por la nueva `sb_publishable_…` sin probar antes.
-- **Nunca** la `service_role` en el frontend ni en variables `NEXT_PUBLIC_*`:
+- **Usa las claves nuevas de Supabase** (Project Settings → API Keys): la
+  "publishable" (`sb_publishable_…`) en `NEXT_PUBLIC_SUPABASE_ANON_KEY` y la
+  "secret" (`sb_secret_…`) en `SUPABASE_SERVICE_ROLE_KEY`. Los nombres de las
+  variables no cambian. Son las que hay en Vercel desde el 30/12/2026: Supabase
+  retira las antiguas (`anon` y `service_role`, JWT `eyJ…`) a principios de
+  2027; no volver a ellas. Un `.env.local` con la antigua dejará de funcionar.
+- **Notificaciones configuradas en producción (30/12/2026)**: las 5 variables
+  de push en Vercel y los 2 secretos en Vault (`push_webhook_url`,
+  `push_webhook_secret`). Claves VAPID regeneradas: quien hubiera activado los
+  avisos antes de esa fecha tiene que activarlos otra vez.
+- **Nunca** la clave secret (ni la antigua `service_role`) en el frontend ni en variables `NEXT_PUBLIC_*`:
   solo como `SUPABASE_SERVICE_ROLE_KEY` (servidor), que lee `src/lib/pushEnv.ts`.
 - `.env*` está en `.gitignore`: no subir nunca credenciales.
 
@@ -919,7 +926,7 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
 - **PDF del plan** (entreno/nutrición) para enviar o descargar.
 - **Notificaciones, fase 2**: avisos de revisión (la fase 1, chat, está
-  hecha: 0024, pendiente de aplicar y configurar en producción).
+  hecha y configurada en producción: 0024, 30/12/2026).
 - **SMTP propio** (p. ej. Resend con dominio verificado) en Supabase → Auth →
   SMTP Settings: sin él, Supabase solo envía correos a miembros de la
   organización y las clientas no reciben el de recuperación. Revisar también
