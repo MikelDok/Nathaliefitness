@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive, ArchiveRestore, CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, MessageCircle,
-  NotebookPen, Pencil, Printer,
+  NotebookPen, Pencil, Printer, Wallet,
 } from "lucide-react";
 import { ICON } from "@/components/ui";
 import UserAvatar from "@/components/UserAvatar";
@@ -13,6 +13,7 @@ import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import ClientNotes, { AllergyNotice, type NotesRow } from "@/components/ClientNotes";
 import ClientNutrition from "@/components/ClientNutrition";
+import ClientStatus from "@/components/ClientStatus";
 import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
@@ -281,6 +282,9 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
           <CalendarDays size={16} strokeWidth={1.75} aria-hidden />
           Agenda{pendingAppt > 0 ? ` · ${pendingAppt} nueva${pendingAppt > 1 ? "s" : ""}` : ""}
         </Link>
+        <Link href={`/coach/clientes/${id}/pagos`} className="chip gap-1.5 bg-surface text-ink">
+          <Wallet size={16} strokeWidth={1.75} aria-hidden /> Pagos
+        </Link>
         {measurements.length > 0 && (
           <>
             <Link href={`/coach/clientes/${id}/informe`} className="chip gap-1.5 bg-surface text-ink">
@@ -295,7 +299,9 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
 
       {msg && <p className="rounded-xl bg-danger/15 p-3 text-xs text-danger">{msg}</p>}
 
-      {/* ---------- Progreso ---------- */}
+      {/* ---------- Estado: activa, pausada o finalizada ---------- */}
+      <ClientStatus clientId={id} />
+
       {/* ---------- Revisiones periódicas: frecuencia, última y próxima ---------- */}
       <ClientReview clientId={id} />
 

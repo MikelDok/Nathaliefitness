@@ -30,6 +30,10 @@ const sections: { title: string; body: React.ReactNode }[] = [
         <li><strong>Hábitos y check-ins semanales.</strong></li>
         <li><strong>Mensajes del chat</strong> y las fotos o vídeos que adjuntes.</li>
         <li><strong>Citas</strong> que tengas con tu entrenadora.</li>
+        <li>
+          <strong>Cuota y pagos:</strong> tu cuota, los pagos que apunta tu entrenadora y
+          tus altas, pausas o bajas. En la app solo los ve ella.
+        </li>
       </ul>
     ),
   },
