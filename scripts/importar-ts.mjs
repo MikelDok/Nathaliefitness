@@ -5,7 +5,7 @@ import ts from "typescript";
 const url = (js) => "data:text/javascript;base64," + Buffer.from(js).toString("base64");
 const cache = new Map();
 /** Transpila src/lib/<name>.ts y, dentro, sus imports "@/lib/…". */
-function lib(name) {
+export function lib(name) {
   if (!cache.has(name)) {
     const js = ts.transpileModule(readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), "utf8"),
       { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
