@@ -8,7 +8,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Copy, FileUp, LayoutTemplate, Pencil, Plus, Search, SquarePen, UserPlus } from "lucide-react";
+import { Copy, FileDown, FileUp, LayoutTemplate, Pencil, Plus, Search, SquarePen, UserPlus } from "lucide-react";
 import DeleteButton from "@/components/DeleteButton";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { isNew } from "@/lib/dates";
@@ -302,6 +302,9 @@ function Plantillas() {
                 <div className="flex flex-wrap items-center gap-1">
                   <Link href={`${KINDS[t.kind].editor}/${t.id}?from=plantillas`} className="chip gap-1.5 bg-raised text-ink">
                     <SquarePen size={14} strokeWidth={1.75} aria-hidden /> Abrir
+                  </Link>
+                  <Link href={`${KINDS[t.kind].editor}/${t.id}/pdf?volver=lista`} aria-label={`Descargar PDF de ${t.title}`} className="chip gap-1.5 bg-raised text-ink">
+                    <FileDown size={14} strokeWidth={1.75} aria-hidden /> PDF
                   </Link>
                   <button onClick={() => duplicate(t)} disabled={busy} className="chip gap-1.5 bg-raised text-ink disabled:opacity-60">
                     <Copy size={14} strokeWidth={1.75} aria-hidden /> Duplicar

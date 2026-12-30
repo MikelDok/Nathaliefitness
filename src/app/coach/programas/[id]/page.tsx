@@ -7,7 +7,7 @@ import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, MessageSquareText, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Dumbbell, Eye, EyeOff, FileDown, MessageSquareText, Plus } from "lucide-react";
 import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import { PLAN_SELECT, WEEKDAYS } from "@/lib/agenda";
 import { DEFAULT_DRAFT, schemeShort } from "@/lib/scheme";
@@ -240,7 +240,12 @@ export default function Constructor({ params }: { params: Promise<{ id: string }
 
   return (
     <main className="space-y-8">
-      <PageHeader back={from ? "/coach/plantillas" : "/coach/programas"} eyebrow={program.is_template ? "Plantilla de entreno" : "Constructor"} title={program.title}>
+      <PageHeader back={from ? "/coach/plantillas" : "/coach/programas"} eyebrow={program.is_template ? "Plantilla de entreno" : "Constructor"} title={program.title}
+        right={
+          <Link href={`/coach/programas/${id}/pdf?semana=${week}${from && "&from=plantillas"}`} className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
+            <FileDown size={16} strokeWidth={1.75} aria-hidden /> Descargar PDF
+          </Link>
+        }>
         {program.is_template
           ? "Es una plantilla: cambiarla no toca las copias que ya tienen tus clientas."
           : "La clienta verá este programa en su pestaña Entreno al momento; no hay que “publicar”."}

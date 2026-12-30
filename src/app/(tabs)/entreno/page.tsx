@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarX2, ChevronRight, Dumbbell, MessageSquareText, PersonStanding } from "lucide-react";
+import { CalendarX2, ChevronRight, Dumbbell, FileDown, MessageSquareText, PersonStanding } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { localDay } from "@/lib/dates";
@@ -148,7 +148,14 @@ export default function Entreno() {
 
   return (
     <main className="space-y-7">
-      <PageHeader eyebrow="Entrenamiento" title={program.title} right={guiaLink} />
+      <PageHeader eyebrow="Entrenamiento" title={program.title} right={
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {guiaLink}
+          <Link href={`/entreno/pdf?semana=${week}`} aria-label="Descargar PDF del entreno" className="chip shrink-0 gap-1.5 bg-surface text-ink">
+            <FileDown size={16} strokeWidth={1.75} aria-hidden /> PDF
+          </Link>
+        </div>
+      } />
 
       <div className="space-y-2">
         <div className="-mx-5 flex gap-1 overflow-x-auto px-5" role="tablist" aria-label="Semanas">
