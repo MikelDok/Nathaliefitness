@@ -135,7 +135,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   `node scripts/probar-dieta.mjs` (ingredientes con alimentos, totales,
   raciones, suma en la lista de la compra y clave de las casillas) y
   `node scripts/probar-meet.mjs` (enlaces de Meet y cuándo sale el botón) y
-  `node scripts/probar-pagos.mjs` (renovaciones, vencimientos e ingresos).
+  `node scripts/probar-pagos.mjs` (renovaciones, vencimientos e ingresos) y
+  `node scripts/probar-avisos.mjs` (avisos automáticos: quién, cuándo, sin repetir).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -360,7 +361,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   Panel: bloque Revisiones en la ficha (`ClientReview`: frecuencia,
   última y próxima) y "Revisiones pendientes" en el Resumen
   (`ReviewsPending`, de más retraso a menos; sin ninguna, no sale). Sin
-  la 0023 aplicada no sale ningún aviso. Notificaciones push: pendiente.
+  la 0023 aplicada no sale ningún aviso. El recordatorio push: «Avisos automáticos».
 - Agua: `water_logs` (una fila por clienta y día, `ml`); objetivo en
   `profiles.water_goal_ml` (2000 por defecto).
 - Ejercicios ocultos: `program_exercises.hidden`. Es presentación, no
@@ -419,7 +420,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
     mes, pagadas o no; vencido = todas las cuotas atrasadas (hoy no cuenta
     como vencida). Importes con `parseNum(texto, 2)` y `fmtEuro`; sumas con
     `sum` (céntimos).
-  - Aviso `DuePayments` en el Resumen (vencidas y a 7 días). Push: tanda 17.
+  - Aviso `DuePayments` en el Resumen (vencidas y a 7 días) y aviso push diario (0034).
 - **Cifras escritas a mano**: fuente única `parseNum` (`src/lib/numbers.ts`).
   Acepta coma o punto decimal; un punto seguido de exactamente 3 cifras es de
   miles ("1.900" → 1900, "1.900,5" → 1900,5); vacío → null; redondea a 1
@@ -655,8 +656,8 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   trabajas" en Entreno (`MuscleDay`, solo ejercicios visibles; no sale en
   descanso ni sin programa) y mini silueta en el detalle de ejercicio.
 - Bienvenida (`/bienvenida`, 0016): la primera vez que entra una clienta
-  (también las que ya usaban la app). Tres pantallas (hola de Nathalie, lo que
-  va a encontrar, objetivo + agua), con puntos de progreso, Atrás/Saltar,
+  (también las que ya usaban la app). Cuatro pantallas (hola de Nathalie, lo que
+  va a encontrar, objetivo + agua, instalar la app y activar los avisos), con puntos de progreso, Atrás/Saltar,
   deslizar y foco en el título de cada pantalla; las ocultas son `inert`.
   Textos, foto opcional (`WELCOME_PHOTO`, si es null sale el logo) y opciones
   de agua en `src/lib/welcome.ts`, para que Nathalie los cambie. "Empezar"
@@ -730,7 +731,30 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   la función en Vercel (`[push]`) y
   `select * from net._http_response order by created desc limit 10;`
   (respuesta de la ruta: 401 = secreto distinto, 503 = faltan variables).
-  Fase 2 (pendiente): avisos de revisión.
+  Los demás avisos: «Avisos automáticos».
+- **Avisos automáticos** (0034; amplía los avisos del chat):
+  - **Por evento**: trigger único `push_on_event(tipo)` → `push_call` → pg_net →
+    `/api/push/evento` con `{kind, id}`. Clienta: `dieta` y `entreno` (al pasar a
+    activo), `respuesta`, `cita` (solo las que crea la coach). Coach: `checkin`
+    (nuevo, no al corregirlo) y `alta`. La URL sale de `push_webhook_url`
+    cambiando `/mensaje` por la ruta: no hay secretos nuevos.
+  - **Diarios**: pg_cron (`nea-avisos-diarios`, `0 7,8 * * *` en UTC) →
+    `push_daily()`, que solo sigue si en Madrid son las 9 → `/api/push/diario`.
+    `revision` (el día que toca y 2 días después, solo esos dos), `cumple`
+    (a ella y a la coach) y `cuotas` (coach, sin nombres ni importes). Pausadas y
+    finalizadas, nada. Si algo no se puede leer, no se envía nada.
+    Probar ahora: `select public.push_daily(true);`
+  - **Sin repetir**: `push_claim` reserva en `push_log` (solo service role): 10 min
+    por persona y tipo en los eventos (en los de la coach, además por clienta) y
+    una vez al día en los diarios. Si no llega a ningún móvil, se libera.
+  - **Interruptores**: `push_muted` guarda los tipos DESACTIVADOS (sin filas, todos
+    activos). Tipos y textos en `src/lib/pushKinds.ts`; pantalla `PushPrefs`
+    (Perfil y Resumen). El chat también los respeta. Un tipo nuevo necesita
+    ampliar el check de la tabla.
+  - Lógica en `src/lib/pushEvents.ts`. Los avisos no llevan datos de salud ni importes.
+  - **Fecha de nacimiento**: `profiles.birth_date`, `components/BirthDate.tsx`; la
+    clienta la edita en Perfil y la coach en la ficha con la RPC `set_birth_date`
+    (`src/lib/birthday.ts`). La reutilizará la calculadora.
 - FAQs (`faqs`, 0013): la coach gestiona las suyas; la clienta lee solo las
   `published` de su coach (mismo patrón que `exercises`). Orden por `position`.
 
@@ -785,7 +809,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0033 | Endurecer funciones: `search_path` fijo en `is_coach_of` y `touch_updated_at`; las SECURITY DEFINER sin acceso para anon y, con sesión, solo las 8 que usan las policies o la app; las de trigger, nadie. No toca datos. **PENDIENTE de aplicar**, después de la 0032 |
 
-**La siguiente es `0034_…`.** Una función SECURITY DEFINER nueva lleva siempre
+| 0034 | Avisos automáticos: `profiles.birth_date` (+ RPC `set_birth_date`), `push_muted`, `push_log` (`push_claim`), 6 triggers `push_on_event` y tarea diaria con `pg_cron` (`push_daily`). No borra datos ni envía nada al aplicarla. **PENDIENTE de aplicar**, después de la 0033 |
+
+**La siguiente es `0035_…`.** Una función SECURITY DEFINER nueva lleva siempre
 `set search_path = public` y `revoke execute … from public, anon` (y también
 `authenticated` si es de trigger); si la usa la app, añadirla a la lista de la 0033.
 
@@ -798,7 +824,7 @@ columnas** (con ellas da 42P10) y, para cambiar un archivo, un update aparte.
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0033): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0034): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -852,7 +878,7 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   y `[CONTACTO]` que debe rellenar Nathalie).
 - En Perfil, "Datos y objetivos" edita `profiles.goals` (la coach lo ve en la
   ficha); "Preferencias alimentarias" sigue como **Próximamente** (texto,
-  no botones). "Avisos de mensajes" activa las notificaciones push.
+  no botones). "Avisos" activa las notificaciones push y elige los tipos.
 - Descansos entre series (`rest_seconds`) y temporizador de descanso en el
   detalle del ejercicio (`src/lib/useRestTimer.ts`, `RestTimer`).
 - Notas privadas de la coach, registro de agua, franja "Picoteo" y ejercicios
@@ -931,6 +957,8 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   panel (0032 **pendiente de aplicar**).
 - Tanda 14 (diciembre 2026): PDF de nutrición, entreno y evolución; 0033
   **pendiente de aplicar**.
+- Tanda 17 (diciembre 2026): avisos automáticos, interruptores por tipo y fecha
+  de nacimiento; 0034 **pendiente de aplicar**.
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
@@ -949,8 +977,6 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
 - **"Leaked password protection"** (aviso del Security Advisor): solo en el plan
   Pro de Supabase o superior; en Free no se puede activar y el aviso se queda.
-- **Notificaciones, fase 2**: avisos de revisión (la fase 1, chat, está
-  hecha y configurada en producción: 0024, 30/12/2026).
 - **SMTP propio** (p. ej. Resend con dominio verificado) en Supabase → Auth →
   SMTP Settings: sin él, Supabase solo envía correos a miembros de la
   organización y las clientas no reciben el de recuperación. Revisar también
