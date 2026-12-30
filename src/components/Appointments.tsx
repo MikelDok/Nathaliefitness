@@ -9,9 +9,11 @@ import { APPOINTMENT_ICON } from "@/components/icons";
 import { getSupabase } from "@/lib/supabase";
 import { EmptyState } from "@/components/ui";
 import {
-  APPOINTMENT_SELECT, KINDS, formatWhen, dateKey,
+  APPOINTMENT_SELECT, KINDS, fetchMeet, formatWhen, dateKey,
   type Appointment, type AppointmentKind,
 } from "@/lib/agenda";
+import { JoinCall } from "@/components/Meet";
+import { MEET_ERROR, endsAt, isMeetUrl } from "@/lib/meet";
 import { appointmentToIcs, downloadIcs, icsFilename } from "@/lib/ics";
 
 const DURATIONS = [30, 45, 60, 90, 120];
@@ -32,13 +34,19 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
   const [kind, setKind] = useState<AppointmentKind>("presencial");
   const [location, setLocation] = useState("");
   const [note, setNote] = useState("");
+  const [meetUrl, setMeetUrl] = useState("");
+  // enlace fijo de la coach; `canEdit`: es la coach y la columna existe (0031)
+  const [meet, setMeet] = useState<{ fixed: string | null; canEdit: boolean }>({ fixed: null, canEdit: false });
 
   const load = useCallback(async () => {
     const sb = getSupabase();
     if (!sb) { setLoading(false); return; }
-    const { data } = await sb.from("appointments").select(APPOINTMENT_SELECT)
-      .eq("client_id", clientId).order("starts_at");
-    setItems((data as unknown as Appointment[]) || []);
+    const [{ data }, { fixed, links }] = await Promise.all([
+      sb.from("appointments").select(APPOINTMENT_SELECT).eq("client_id", clientId).order("starts_at"),
+      fetchMeet(sb, clientId),
+    ]);
+    setItems(((data as unknown as Appointment[]) || []).map((a) => ({ ...a, meet_url: links?.get(a.id) ?? null })));
+    setMeet({ fixed, canEdit: asCoach && !!links });
     setLoading(false);
     // al abrir la agenda, lo que hay deja de ser novedad para mí
     const col = asCoach ? "seen_by_coach_at" : "seen_by_client_at";
@@ -55,7 +63,7 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
 
   function resetForm() {
     setEditingId(null); setTitle(""); setDate(dateKey(new Date())); setTime("10:00");
-    setDuration(60); setKind("presencial"); setLocation(""); setNote("");
+    setDuration(60); setKind("presencial"); setLocation(""); setNote(""); setMeetUrl("");
   }
 
   function startEdit(a: Appointment) {
@@ -68,6 +76,7 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
     setKind(a.kind);
     setLocation(a.location || "");
     setNote(a.note || "");
+    setMeetUrl(a.meet_url || "");
     setOpen(true);
   }
 
@@ -76,6 +85,8 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
     if (!title.trim()) { setErr("Ponle un título a la cita."); return; }
     const starts = new Date(`${date}T${time}`);
     if (isNaN(starts.getTime())) { setErr("Revisa la fecha y la hora."); return; }
+    const link = kind === "videollamada" ? meetUrl.trim() : "";
+    if (meet.canEdit && link && !isMeetUrl(link)) { setErr(MEET_ERROR); return; }
     const sb = getSupabase();
     if (!sb) return;
     setBusy(true);
@@ -89,6 +100,7 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
       duration_min: duration,
       location: location.trim() || null,
       note: note.trim() || null,
+      ...(meet.canEdit ? { meet_url: link || null } : {}), // solo lo cambia la coach
       updated_at: now,
       seen_by_client_at: asCoach ? null : now,
       seen_by_coach_at: asCoach ? now : null,
@@ -119,8 +131,12 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
   }
 
   const now = Date.now();
-  const upcoming = items.filter((a) => new Date(a.starts_at).getTime() >= now);
-  const past = [...items].reverse().filter((a) => new Date(a.starts_at).getTime() < now);
+  // una cita en curso sigue arriba hasta que termina (con su botón para entrar)
+  const upcoming = items.filter((a) => endsAt(a) > now);
+  const past = [...items].reverse().filter((a) => endsAt(a) <= now);
+
+  const locationLabel = kind !== "videollamada" ? "Lugar"
+    : meet.canEdit ? "Otro enlace, si no es Meet (opcional)" : "Enlace de la videollamada";
 
   function Row({ a }: { a: Appointment }) {
     const cancelled = a.status === "cancelada";
@@ -154,6 +170,7 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
             {a.note}
           </p>
         )}
+        <JoinCall appointment={a} fixed={meet.fixed} />
         <div className="mt-2 flex flex-wrap gap-1">
           <button onClick={() => downloadIcs(icsFilename(a.title), appointmentToIcs(a))}
             className="chip gap-1.5 bg-surface">
@@ -207,9 +224,18 @@ export default function Appointments({ clientId, asCoach }: { clientId: string; 
               {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
             </select>
           </div>
+          {kind === "videollamada" && meet.canEdit && (
+            <div>
+              <input type="url" value={meetUrl} onChange={(e) => setMeetUrl(e.target.value)}
+                placeholder="https://meet.google.com/…" aria-label="Enlace de Google Meet de esta cita"
+                className="field bg-raised" />
+              <p className="mt-1 text-[11px] text-muted">
+                {meet.fixed ? "Vacío: se usa tu enlace fijo de Meet." : "Sin enlace no sale el botón para unirse. Puedes guardar uno fijo en Resumen."}
+              </p>
+            </div>
+          )}
           <input value={location} onChange={(e) => setLocation(e.target.value)}
-            placeholder={kind === "videollamada" ? "Enlace de la videollamada" : "Lugar"}
-            aria-label={kind === "videollamada" ? "Enlace de la videollamada" : "Lugar"}
+            placeholder={locationLabel} aria-label={locationLabel}
             className="field bg-raised" />
           <input value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="Nota (opcional)" aria-label="Nota"

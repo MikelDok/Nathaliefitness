@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Bell, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users } from "lucide-react";
+import { AlertTriangle, Bell, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users, Video } from "lucide-react";
 import { EmptyState, ICON, PageHeader } from "@/components/ui";
 import UserAvatar from "@/components/UserAvatar";
+import { MeetSettings } from "@/components/Meet";
 import ReviewsPending from "@/components/ReviewsPending";
 import { PushCard, PushSettings } from "@/components/Push";
 import { useAvatars } from "@/lib/avatars";
@@ -295,6 +296,13 @@ export default function CoachDashboard() {
               <Bell size={14} strokeWidth={2} aria-hidden /> Avisos de mensajes
             </p>
             <div className="pt-3"><PushSettings who="una clienta" /></div>
+          </section>
+
+          <section>
+            <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
+              <Video size={14} strokeWidth={2} aria-hidden /> Videollamadas
+            </p>
+            <div className="pt-3"><MeetSettings /></div>
           </section>
 
           {!loading && appts.length > 0 && (

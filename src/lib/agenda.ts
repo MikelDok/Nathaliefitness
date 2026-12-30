@@ -21,6 +21,8 @@ export type Appointment = {
   updated_at: string;
   seen_by_client_at: string | null;
   seen_by_coach_at: string | null;
+  /** enlace de Meet propio de la cita (0031); lo rellena `fetchMeet` */
+  meet_url?: string | null;
 };
 
 export const APPOINTMENT_SELECT =
@@ -141,6 +143,25 @@ export async function pendingTotal(
     .is(col, null)
     .neq("created_by", myId);
   return count || 0;
+}
+
+// ---------- Google Meet (0031) ----------
+
+/**
+ * Enlace fijo de la coach y enlaces propios de las citas de un hilo. En
+ * consultas aparte (y `links` null si fallan) para que las citas se sigan
+ * viendo sin la 0031.
+ */
+export async function fetchMeet(sb: SupabaseClient, clientId: string) {
+  const [fixed, own] = await Promise.all([
+    sb.rpc("coach_meet_url"),
+    sb.from("appointments").select("id,meet_url").eq("client_id", clientId).not("meet_url", "is", null),
+  ]);
+  if (fixed.error || own.error) console.error("[Meet]", fixed.error ?? own.error);
+  return {
+    fixed: (fixed.data as string | null) ?? null,
+    links: own.error ? null : new Map((own.data as { id: string; meet_url: string }[]).map((r) => [r.id, r.meet_url])),
+  };
 }
 
 // ---------- Formato ----------
