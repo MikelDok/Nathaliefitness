@@ -14,6 +14,7 @@ import DeleteButton from "@/components/DeleteButton";
 import { BookmarkPlus, ChevronLeft, Copy, Pencil, Plus, ShoppingCart, X } from "lucide-react";
 import { ICON, PageHeader, chip } from "@/components/ui";
 import { NotesEditor } from "@/components/PlanNotes";
+import { AllergyNotice } from "@/components/ClientNotes";
 import MacroFields from "@/components/MacroFields";
 import FoodPicker from "@/components/FoodPicker";
 import FoodRows, { Figures, percentOf } from "@/components/FoodRows";
@@ -82,6 +83,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const [startsOn, setStartsOn] = useState("");
   const [planGoal, setPlanGoal] = useState("");
   const [clientName, setClientName] = useState("");
+  // alergias de la clienta (notas privadas); undefined si no se han podido leer
+  const [allergies, setAllergies] = useState<string | null | undefined>(null);
   const [planMsg, setPlanMsg] = useState<string | null>(null);
   const [slot, setSlot] = useState(slots[0]);
   const [name, setName] = useState("");
@@ -124,6 +127,9 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     if (p?.client_id) {
       const { data: c } = await sb.from("profiles").select("full_name").eq("id", p.client_id).maybeSingle();
       setClientName(c?.full_name || "");
+      // select("*"): sin la 0031 la columna no existe y la consulta no debe fallar
+      const { data: n, error } = await sb.from("client_notes").select("*").eq("client_id", p.client_id).maybeSingle();
+      setAllergies(error ? undefined : n?.allergies ?? null);
     }
     setPlanWeeks(p?.weeks || 1);
     setStartsOn(p?.starts_on || "");
@@ -555,6 +561,11 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
         )}
         {goalLabel(plan.goal) && <span className="chip min-h-6 bg-surface px-2.5 text-[10px] text-ink">{goalLabel(plan.goal)}</span>}
       </div>
+
+      <AllergyNotice text={allergies} />
+      {allergies === undefined && (
+        <p className="rounded-xl bg-danger/15 p-3 text-xs text-danger">No se han podido comprobar sus alergias. Míralas en su ficha.</p>
+      )}
 
       <div className="grid gap-8 lg:grid-cols-[3fr_2fr]">
         {/* ---------- Día ---------- */}

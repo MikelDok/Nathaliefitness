@@ -3,12 +3,13 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Archive, ArchiveRestore, CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, Lock, MessageCircle,
+  Archive, ArchiveRestore, CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, MessageCircle,
   NotebookPen, Pencil, Printer,
 } from "lucide-react";
 import { Avatar, ICON } from "@/components/ui";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
+import ClientNotes, { AllergyNotice, type NotesRow } from "@/components/ClientNotes";
 import ClientNutrition from "@/components/ClientNutrition";
 import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
@@ -63,15 +64,13 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
   // histórico completo de cargas para la gráfica (la lista de abajo solo trae 15)
   const [loadLogs, setLoadLogs] = useState<LoadLog[]>([]);
   // notas privadas de la coach (tabla client_notes, la clienta no tiene acceso)
-  const [notes, setNotes] = useState("");
-  const [notesSaved, setNotesSaved] = useState("");
-  const [notesMsg, setNotesMsg] = useState<string | null>(null);
+  const [notes, setNotes] = useState<NotesRow | null>(null);
 
   async function load() {
     const sb = getSupabase();
     if (!sb) { setLoading(false); return; }
     const [{ data: p }, { data: ci }, { data: lg }, { data: ms }, { data: ph },
-           { count: unread }, { count: pending }, { data: nt }, { data: allLogs }] = await Promise.all([
+           { count: unread }, { count: pending }, { data: nt, error: ntError }, { data: allLogs }] = await Promise.all([
       sb.from("profiles").select("id,full_name,created_at,goals,water_goal_ml").eq("id", id).maybeSingle(),
       sb.from("check_ins").select("*").eq("client_id", id).order("week_start", { ascending: false }),
       sb.from("exercise_logs")
@@ -90,7 +89,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
       // citas que ha creado o cambiado ella y yo aún no he visto
       sb.from("appointments").select("id", { count: "exact", head: true })
         .eq("client_id", id).eq("created_by", id).is("seen_by_coach_at", null),
-      sb.from("client_notes").select("body").eq("client_id", id).maybeSingle(),
+      sb.from("client_notes").select("*").eq("client_id", id).maybeSingle(),
       sb.from("exercise_logs").select("performed_at,sets,program_exercises(exercises(name))")
         .eq("client_id", id),
     ]);
@@ -101,8 +100,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
     setLoadLogs(((allLogs as unknown as LoadRow[]) || []).map((l) => ({
       performed_at: l.performed_at, sets: l.sets, name: l.program_exercises?.exercises?.name ?? null,
     })));
-    setNotes(nt?.body || "");
-    setNotesSaved(nt?.body || "");
+    setNotes(ntError ? null : (nt as NotesRow | null) ?? {});
     setProfile(p);
     setCheckins((ci as CheckIn[]) || []);
     setLogs((lg as unknown as Log[]) || []);
@@ -204,21 +202,6 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
     load();
   }
 
-  /** Guarda las notas privadas al salir del campo. */
-  async function saveNotes() {
-    if (notes === notesSaved) return;
-    setNotesMsg(null);
-    const sb = getSupabase();
-    if (!sb) return;
-    const { error } = await sb.from("client_notes").upsert(
-      { client_id: id, body: notes, updated_at: new Date().toISOString() },
-      { onConflict: "client_id" },
-    );
-    if (error) { setNotesMsg("No se pudieron guardar las notas."); return; }
-    setNotesSaved(notes);
-    setNotesMsg("Guardado.");
-  }
-
   async function sendReply(checkinId: string) {
     setMsg(null);
     const text = (reply[checkinId] || "").trim();
@@ -281,6 +264,8 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
           </p>
         </div>
       </header>
+
+      <AllergyNotice text={notes?.allergies} />
 
       {/* ---------- Accesos ---------- */}
       <nav className="flex flex-wrap gap-1" aria-label="Accesos de la clienta">
@@ -500,21 +485,8 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
           </div>
         </section>
 
-        {/* ---------- Notas privadas ---------- */}
-        <section>
-          <label htmlFor="coach-notes" className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
-            <Lock size={14} strokeWidth={2} aria-hidden /> Notas privadas
-          </label>
-          <textarea id="coach-notes" value={notes} rows={5}
-            onChange={(e) => { setNotes(e.target.value); setNotesMsg(null); }}
-            onBlur={saveNotes}
-            placeholder="Lesiones, preferencias, cosas a vigilar…"
-            className="field mt-3" />
-          <p className="mt-1 text-[11px] text-muted">
-            Solo tú ves estas notas. Se guardan al salir del campo.
-            {notesMsg && <span className={notesMsg.startsWith("No") ? " text-danger" : " text-ok"}> {notesMsg}</span>}
-          </p>
-        </section>
+        {/* ---------- Notas privadas, por apartados ---------- */}
+        <ClientNotes clientId={id} saved={notes} onSaved={(c) => setNotes((n) => ({ ...n, ...c }))} />
 
         {/* ---------- Check-ins ---------- */}
         <section>
