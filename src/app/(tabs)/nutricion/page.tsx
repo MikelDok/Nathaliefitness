@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Salad, ShoppingCart, UtensilsCrossed } from "lucide-react";
+import { ChevronDown, FileDown, Salad, ShoppingCart, UtensilsCrossed } from "lucide-react";
 import { EmptyState, PageHeader, chip } from "@/components/ui";
 import { DishThumb } from "@/components/RecipePhoto";
 import PlanNotes from "@/components/PlanNotes";
@@ -151,7 +151,16 @@ export default function Nutricion() {
 
   return (
     <main className="space-y-7">
-      <PageHeader eyebrow="Nutrición" title={plan ? plan.title : "Plan de comidas"} right={compraLink} />
+      <PageHeader eyebrow="Nutrición" title={plan ? plan.title : "Plan de comidas"} right={
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {compraLink}
+          {plan && (
+            <Link href={`/nutricion/pdf?semana=${week}`} aria-label="Descargar PDF del plan" className="chip shrink-0 gap-1.5 bg-surface text-ink">
+              <FileDown size={16} strokeWidth={1.75} aria-hidden /> PDF
+            </Link>
+          )}
+        </div>
+      } />
 
       {!plan ? (
         <EmptyState icon={Salad}>Tu entrenadora aún no te ha asignado un plan de comidas.</EmptyState>

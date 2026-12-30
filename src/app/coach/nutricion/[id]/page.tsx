@@ -11,7 +11,7 @@ import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
-import { BookmarkPlus, ChevronLeft, Copy, Pencil, Plus, ShoppingCart, X } from "lucide-react";
+import { BookmarkPlus, ChevronLeft, Copy, FileDown, Pencil, Plus, ShoppingCart, X } from "lucide-react";
 import { ICON, PageHeader, chip } from "@/components/ui";
 import { NotesEditor } from "@/components/PlanNotes";
 import { AllergyNotice } from "@/components/ClientNotes";
@@ -533,9 +533,14 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     <main className="space-y-8">
       <PageHeader back={from ? "/coach/plantillas?tab=nutricion" : "/coach/nutricion"} eyebrow="Plan de comidas" title={plan.title}
         right={
-          <Link href={`/coach/nutricion/${id}/compra${from}`} className="chip mt-1 shrink-0 gap-1.5 bg-surface text-ink">
-            <ShoppingCart size={16} strokeWidth={1.75} aria-hidden /> Lista de la compra
-          </Link>
+          <div className="mt-1 flex shrink-0 flex-col items-end gap-1 sm:flex-row">
+            <Link href={`/coach/nutricion/${id}/compra${from}`} className="chip gap-1.5 bg-surface text-ink">
+              <ShoppingCart size={16} strokeWidth={1.75} aria-hidden /> Lista de la compra
+            </Link>
+            <Link href={`/coach/nutricion/${id}/pdf?semana=${week}${from && "&from=plantillas"}`} className="chip gap-1.5 bg-surface text-ink">
+              <FileDown size={16} strokeWidth={1.75} aria-hidden /> Descargar PDF
+            </Link>
+          </div>
         }>
         {plan.kcal_target
           ? `Objetivo: ${num(plan.kcal_target)} kcal · P ${plan.protein_g != null ? num(plan.protein_g) : "—"} · G ${plan.fat_g != null ? num(plan.fat_g) : "—"} · C ${plan.carbs_g != null ? num(plan.carbs_g) : "—"}`
