@@ -162,8 +162,8 @@ export default function CoachDashboard() {
     <main className="space-y-8">
       <PageHeader eyebrow="Panel" title="Resumen" />
 
-      {/* avisos de mensajes en este dispositivo: solo mientras no estén activados */}
-      <PushCard who="una clienta" />
+      {/* avisos en este dispositivo: solo mientras no estén activados */}
+      <PushCard coach />
 
       {/* ---------- Indicadores ---------- */}
       <dl className="grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 sm:grid-cols-3 lg:grid-cols-5">
@@ -318,9 +318,9 @@ export default function CoachDashboard() {
 
           <section>
             <p className="eyebrow flex items-center gap-1.5 border-b border-line pb-2">
-              <Bell size={14} strokeWidth={2} aria-hidden /> Avisos de mensajes
+              <Bell size={14} strokeWidth={2} aria-hidden /> Avisos
             </p>
-            <div className="pt-3"><PushSettings who="una clienta" /></div>
+            <div className="pt-3"><PushSettings coach /></div>
           </section>
 
           <section>
