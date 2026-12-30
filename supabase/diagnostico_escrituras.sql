@@ -43,7 +43,8 @@ declare
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
     'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
     'push_subscriptions','foods','food_usage','shopping_checks',
-    'client_billing','payments','client_status_log','push_muted','push_log'];
+    'client_billing','payments','client_status_log','push_muted','push_log',
+    'nutrition_intake','nutrition_config','nutrition_params','nutrition_calcs','nutrition_targets'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -54,6 +55,7 @@ declare
   restos int;
   plan_cl jsonb; casilla text;                         -- piezas comunes de la lista de la compra (0031)
   cuota jsonb; pago text;                              -- piezas comunes de pagos (0032)
+  datos jsonb; entrada jsonb; guardar text; calc text; -- piezas comunes de la calculadora (0035)
   plan_ajeno constant uuid := gen_random_uuid();
 begin
   select u.id into cl from auth.users u where lower(u.email) = lower(correo);
@@ -1035,6 +1037,91 @@ begin
       format($q$select public.set_birth_date(%L, '1990-05-17')$q$, co)));
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Nacimiento: la coach NO la cambia a quien no es clienta suya', 'neg', true, 's', jsonb_build_array(
       format($q$select public.set_birth_date(%L, '1990-05-17')$q$, co)));
+
+    -- ================= CALCULADORA (0035) =================
+    -- Los triggers esperan al final de la transacción: "set constraints all
+    -- immediate" los hace saltar dentro de la prueba.
+    datos := jsonb_build_array(
+      format($q$delete from nutrition_config where coach_id = %L$q$, co),
+      format($q$insert into nutrition_config (coach_id) values (%L)$q$, co),
+      format($q$delete from nutrition_params where client_id = %L$q$, cl),
+      format($q$delete from nutrition_targets where client_id = %L$q$, cl),
+      format($q$delete from nutrition_intake where client_id = %L$q$, cl),
+      format($q$delete from nutrition_calcs where client_id = %L$q$, cl),
+      format($q$delete from measurements where client_id = %L$q$, cl),
+      format($q$update profiles set birth_date = (now() at time zone 'Europe/Madrid')::date - interval '30 years' where id = %L$q$, cl));
+    entrada := jsonb_build_object('sex', 'mujer', 'height_cm', 165, 'job', 'sentado', 'steps', 6000, 'training_days', 3,
+      'session_min', 60, 'intensity', 'moderada', 'goal', 'perdida', 'allergies', M);
+    guardar := format($q$select public.save_intake(%L, ((now() at time zone 'Europe/Madrid')::date - interval '30 years')::date, 65, current_date)$q$, entrada);
+    calc := 'select 1 from nutrition_calcs where client_id = ' || quote_literal(cl);
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: la clienta guarda el cuestionario y su primer peso', 'prep', datos, 's', jsonb_build_array(
+      guardar, 'set constraints all immediate',
+      format('select 1 from nutrition_intake where client_id = %L and allergies = %L', cl, M),
+      format('select 1 from measurements where client_id = %L and weight_kg = 65', cl)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: con peso ya registrado, el cuestionario no lo pisa',
+      'prep', datos || jsonb_build_array(format($q$insert into measurements (client_id, measured_at, weight_kg) values (%L, current_date, 70)$q$, cl)),
+      's', jsonb_build_array(guardar, format('select 1 from measurements where client_id = %L having count(*) = 1 and max(weight_kg) = 70', cl)));
+
+    -- 30 años, 165 cm, 65 kg: TMB 1370,3 × 1,375 = 1884,1; −20 % → 1510; P 130 · G 59 · H 115
+    datos := datos || jsonb_build_array(
+      format($q$insert into measurements (client_id, measured_at, weight_kg) values (%L, current_date - 1, 65)$q$, cl),
+      format($q$insert into nutrition_intake select (jsonb_populate_record(null::nutrition_intake, %L::jsonb
+        || '{"disliked_foods":"","wanted_foods":"","exercise_prefs":"","created_at":"2026-01-01","updated_at":"2026-01-01"}')).*$q$, entrada || jsonb_build_object('client_id', cl)),
+      'set constraints all immediate');
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: resultado del ejemplo (1510 kcal · 130 · 59 · 115)', 'prep', datos, 's', jsonb_build_array(
+      calc || ' and round(bmr) = 1370 and round(tdee) = 1884 and kcal = 1510 and protein_g = 130 and fat_g = 59 and carbs_g = 115'));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: ajustar nivel, % y g/kg recalcula y deja historial', 'prep', datos, 's', jsonb_build_array(
+      format($q$insert into nutrition_params (client_id, activity_level, goal, goal_pct, pct_goal, protein_gkg, fat_gkg)
+        values (%L, 3, 'recomposicion', -5, 'recomposicion', 2.2, 1)$q$, cl),
+      calc || ' having count(*) = 2',
+      calc || ' and activity_level = 3 and steps_level = 2 and kcal = 2020 and protein_g = 143 and fat_g = 65 and carbs_g = 216'));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: fuera de rango se queda en el límite', 'prep', datos, 's', jsonb_build_array(
+      format($q$insert into nutrition_params (client_id, protein_gkg) values (%L, 9)$q$, cl),
+      calc || ' and protein_gkg = 2.2'));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: guardar lo mismo no repite historial (lo mira la coach)', 'prep',
+      datos || jsonb_build_array(format($q$update nutrition_intake set updated_at = now() where client_id = %L$q$, cl),
+        format($q$do $d$ begin if (select count(*) from nutrition_calcs where client_id = %L) <> 1 then raise exception 'historial repetido'; end if; end $d$ $q$, cl)),
+      's', jsonb_build_array('select 1'));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: un peso nuevo recalcula sin tocar lo asignado',
+      'prep', datos || jsonb_build_array(
+        format($q$insert into nutrition_targets (client_id, kcal, protein_g, fat_g, carbs_g) values (%L, 1600, 130, 60, 135)$q$, cl),
+        format($q$insert into measurements (client_id, measured_at, weight_kg) values (%L, current_date, 63)$q$, cl)),
+      's', jsonb_build_array(calc || ' having count(*) = 2', calc || ' and weight_kg = 63 and protein_g = 126',
+        format('select 1 from nutrition_targets where client_id = %L and kcal = 1600', cl)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: cambiar la configuración recalcula y se restaura', 'prep', datos, 's', jsonb_build_array(
+      format($q$update nutrition_config set factor_2 = 1.4 where coach_id = %L$q$, co),
+      calc || ' and factor = 1.4', 'select public.reset_nutrition_config()',
+      format('select 1 from nutrition_config where coach_id = %L and factor_2 = 1.375', co), calc || ' having count(*) = 3'));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: la coach asigna y cambia la planificación', 'prep', datos, 's', jsonb_build_array(
+      format($q$insert into nutrition_targets (client_id, kcal, protein_g, fat_g, carbs_g, source, calc_id)
+        select client_id, kcal, protein_g, fat_g, carbs_g, 'calculo', id from nutrition_calcs where client_id = %L$q$, cl),
+      format($q$update nutrition_targets set kcal = 1550, source = 'manual' where client_id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: NO acepta tramos de pasos desordenados', 'neg', true, 'prep', datos, 's', jsonb_build_array(
+      format($q$update nutrition_config set steps_1 = 9000 where coach_id = %L$q$, co)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: la coach NO cambia lo que puso la clienta', 'neg', true, 'prep', datos, 's', jsonb_build_array(
+      format($q$update nutrition_intake set steps = 1 where client_id = %L$q$, cl)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Calculadora: la coach NO escribe en el historial', 'neg', true, 'prep', datos, 's', jsonb_build_array(
+      format($q$delete from nutrition_calcs where client_id = %L$q$, cl)));
+    foreach tb in array array['nutrition_calcs', 'nutrition_params', 'nutrition_targets', 'nutrition_config'] loop
+      t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: la clienta NO lee ' || tb, 'neg', true,
+        'prep', datos || jsonb_build_array(
+          format($q$insert into nutrition_params (client_id) values (%L)$q$, cl),
+          format($q$insert into nutrition_targets (client_id, kcal, protein_g, fat_g, carbs_g) values (%L, 1600, 130, 60, 135)$q$, cl)),
+        's', jsonb_build_array(format('select 1 from %I', tb)));
+    end loop;
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: la clienta NO se asigna una planificación', 'neg', true, 'prep', datos, 's', jsonb_build_array(
+      format($q$insert into nutrition_targets (client_id, kcal, protein_g, fat_g, carbs_g) values (%L, 1600, 130, 60, 135)$q$, cl)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: la clienta NO escribe el cuestionario de otra', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into nutrition_intake (client_id, sex, height_cm, job, steps, training_days, session_min, intensity, goal)
+        values (%L, 'mujer', 165, 'sentado', 6000, 3, 60, 'baja', 'perdida')$q$, co)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: la clienta NO restaura la configuración', 'neg', true, 's', jsonb_build_array(
+      'select public.reset_nutrition_config()'));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Calculadora: con sesión NO se lanza el cálculo a mano', 'neg', true, 's', jsonb_build_array(
+      format('select public.nutrition_recalc(%L)', cl)));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Calculadora: sin sesión NO se lee el cuestionario', 'neg', true, 'prep', datos, 's', jsonb_build_array(
+      'select 1 from nutrition_intake'));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
@@ -1120,6 +1207,7 @@ begin
        + (select count(*) from client_billing where note = M)
        + (select count(*) from payments where note = M)
        + (select count(*) from client_status_log where reason = M)
+       + (select count(*) from nutrition_intake where allergies = M)
     into restos;
   insert into diag (quien, prueba, resultado, mensaje)
   values ('-', 'Limpieza: filas con la marca __diag__', case when restos = 0 then 'OK' else 'FALLA' end,

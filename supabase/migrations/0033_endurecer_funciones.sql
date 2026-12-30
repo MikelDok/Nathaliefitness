@@ -64,6 +64,7 @@ select p.proname as funcion,
 --   con_sesion = false (5, triggers): appointments_guard_meet_url, handle_new_user,
 --     log_client_signup, meal_plan_auto_activate, push_on_new_message
 -- Si se repite con la 0034 ya aplicada, salen 15: set_birth_date (con_sesion =
---   true) y push_on_event (trigger, false).
+--   true) y push_on_event (trigger, false). Con la 0035, 17: nutrition_recalc y
+--   nutrition_on_change, las dos con con_sesion = false.
 -- Si sale alguna más (p. ej. rls_auto_enable, que crea Supabase), debe tener
 -- sin_sesion = false y con_sesion = false.
