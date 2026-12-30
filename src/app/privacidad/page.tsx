@@ -28,6 +28,10 @@ const sections: { title: string; body: React.ReactNode }[] = [
         <li><strong>Entrenamiento:</strong> tus programas y lo que registras en cada sesión.</li>
         <li><strong>Medidas y peso.</strong></li>
         <li>
+          <strong>Cuestionario inicial:</strong> sexo, altura, actividad, objetivo, alergias y
+          preferencias. Con ellos se calcula una estimación de tus necesidades, que ve tu entrenadora.
+        </li>
+        <li>
           <strong>Fotos de progreso:</strong> solo las que subes tú. Tu entrenadora
           solo ve las que marcas para compartir.
         </li>

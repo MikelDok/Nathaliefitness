@@ -8,6 +8,7 @@ import MuscleDay from "@/components/MuscleDay";
 import UserAvatar from "@/components/UserAvatar";
 import WaterCard from "@/components/WaterCard";
 import { InstallCard } from "@/components/Install";
+import IntakeCard from "@/components/IntakeCard";
 import { PushCard } from "@/components/Push";
 import { ReviewCard } from "@/components/Review";
 import { loadReviews, statusOf, type ReviewStatus } from "@/lib/reviews";
@@ -238,6 +239,9 @@ function TodayView({ data: d, onToggle }: { data: Today; onToggle: (h: Habit) =>
 
       {/* ---------- Avisos de mensajes: mientras no estén activados ---------- */}
       <PushCard />
+
+      {/* ---------- Cuestionario inicial: mientras falte ---------- */}
+      <IntakeCard />
 
       {/* ---------- Revisión periódica: solo si le toca ---------- */}
       <ReviewCard status={d.review} />

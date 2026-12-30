@@ -23,7 +23,7 @@ export const WELCOME_FEATURES: { key: "entreno" | "progreso" | "comidas" | "chat
   { key: "chat", title: "El chat conmigo", body: "Escríbeme cuando lo necesites; te respondo yo." },
 ];
 
-/** Pantalla 3: opciones del objetivo de agua (ml). */
+/** Cuestionario inicial: opciones del objetivo de agua (ml). */
 export const WATER_OPTIONS = [1500, 2000, 2500, 3000];
 
 /** En demo, la bienvenida se ve una vez por sesión del navegador (sessionStorage). */

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  CalendarDays, ChevronRight, ClipboardCheck, HelpCircle, Lightbulb, MessageCircle,
+  CalendarDays, ChevronRight, ClipboardCheck, ClipboardList, HelpCircle, Lightbulb, MessageCircle,
   Palette, Salad, Shield, Sparkles, type LucideIcon,
 } from "lucide-react";
 import AvatarEditor from "@/components/AvatarEditor";
@@ -58,6 +58,7 @@ export default function Perfil() {
         <li><RowLink href="/checkin" Icon={ClipboardCheck}>Check-in semanal</RowLink></li>
         {requireAuth && <li><ChangePassword /></li>}
         <li><GoalsEditor /></li>
+        <li><RowLink href="/cuestionario" Icon={ClipboardList}>Cuestionario inicial</RowLink></li>
         <li><BirthDate /></li>
         <li className="flex items-center gap-3 py-3 text-sm">
           <Palette {...ICON} className="shrink-0 text-muted" />
