@@ -42,7 +42,7 @@ declare
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
     'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
-    'push_subscriptions','foods','food_usage'];
+    'push_subscriptions','foods','food_usage','shopping_checks'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -51,6 +51,8 @@ declare
   ep_co constant text := 'https://push.example.invalid/' || M || '-coach';
   antes jsonb := '{}'; despues jsonb := '{}'; tb text; h text; cambiadas text[] := '{}';
   restos int;
+  plan_cl jsonb; casilla text;                         -- piezas comunes de la lista de la compra (0031)
+  plan_ajeno constant uuid := gen_random_uuid();
 begin
   select u.id into cl from auth.users u where lower(u.email) = lower(correo);
   if cl is null then
@@ -110,7 +112,7 @@ begin
     antes := antes || jsonb_build_object(tb, h);
   end loop;
   execute $q$select md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos')$q$ into h;
+            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos', 'avatars')$q$ into h;
   antes := antes || jsonb_build_object('storage.objects', h);
 
   -- ================= PRUEBAS COMO CLIENTA =================
@@ -692,6 +694,167 @@ begin
       format($q$insert into foods (coach_id, source, name, kcal, protein_g, fat_g, carbs_g) values (%L, 'propio', %L, 1, 0, 0, 0)$q$, co, M)));
     t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Alimentos: sin sesión NO se apuntan usos (RPC)', 'neg', true, 's', jsonb_build_array(
       format($q$select public.register_food_use(%L, 50)$q$, co)));
+
+    -- ================= TANDA 13 (0031) =================
+    -- ---------- Lista de la compra con casillas ----------
+    -- prep común: un plan activo de la clienta
+    plan_cl := jsonb_build_array(
+      format($q$update meal_plans set is_active = false where client_id = %L$q$, cl),
+      format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M));
+    casilla := format($q$insert into shopping_checks (client_id, plan_id, week, item_key)
+      select %L, id, 1, %L from meal_plans where title = %L$q$, cl, M || '|g', M);
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Compra: marcar (dos veces, upsert), leer, desmarcar y desmarcar todo',
+      'prep', plan_cl,
+      's', jsonb_build_array(
+        casilla || ' on conflict (client_id, plan_id, week, item_key) do update set checked_at = now()',
+        casilla || ' on conflict (client_id, plan_id, week, item_key) do update set checked_at = now()',
+        format($q$do $d$ begin
+             if (select count(*) from shopping_checks where item_key = %L) <> 1 then raise exception 'No lee su casilla'; end if;
+           end $d$ $q$, M || '|g'),
+        format($q$delete from shopping_checks where item_key = %L$q$, M || '|g'),
+        casilla,
+        format($q$delete from shopping_checks where client_id = %L and week = 1 and plan_id = (select id from meal_plans where title = %L)$q$, cl, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Compra: la clienta NO marca a nombre de otra', 'neg', true,
+      'prep', plan_cl,
+      's', jsonb_build_array(
+        format($q$insert into shopping_checks (client_id, plan_id, week, item_key) select %L, id, 1, %L from meal_plans where title = %L$q$, co, M, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Compra: la clienta NO marca en un plan que no es suyo', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into meal_plans (id, coach_id, client_id, title) values (%L, %L, null, %L)$q$, plan_ajeno, co, M)),
+      's', jsonb_build_array(
+        format($q$insert into shopping_checks (client_id, plan_id, week, item_key) values (%L, %L, 1, %L)$q$, cl, plan_ajeno, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Compra: la clienta NO lee las casillas de otra', 'neg', true,
+      'prep', plan_cl || jsonb_build_array(
+        format($q$insert into shopping_checks (client_id, plan_id, week, item_key) select %L, id, 1, %L from meal_plans where title = %L$q$, co, M, M)),
+      's', jsonb_build_array(
+        format($q$select 1 from shopping_checks where client_id <> %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Compra: la coach NO lee las casillas de su clienta', 'neg', true,
+      'prep', plan_cl || jsonb_build_array(casilla),
+      's', jsonb_build_array(
+        format($q$select 1 from shopping_checks where client_id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Compra: sin sesión NO se leen casillas', 'neg', true,
+      'prep', plan_cl || jsonb_build_array(casilla),
+      's', jsonb_build_array('select 1 from shopping_checks'));
+
+    -- ---------- Notas por apartados ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Notas: la coach guarda un apartado sin perder la nota libre',
+      'prep', jsonb_build_array(
+        format($q$insert into client_notes (client_id, body) values (%L, %L)
+           on conflict (client_id) do update set body = excluded.body$q$, cl, M)),
+      's', jsonb_build_array(
+        format($q$insert into client_notes (client_id, allergies, updated_at) values (%L, %L, now())
+           on conflict (client_id) do update set allergies = excluded.allergies, updated_at = excluded.updated_at$q$, cl, M),
+        format($q$update client_notes set disliked_foods = %L, wanted_foods = %L, exercise_prefs = %L where client_id = %L$q$, M, M, M, cl),
+        format($q$select 1 from client_notes where client_id = %L and body = %L and allergies = %L and exercise_prefs = %L$q$, cl, M, M, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Notas: la clienta NO lee sus notas ni alergias', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into client_notes (client_id, allergies) values (%L, %L)
+           on conflict (client_id) do update set allergies = excluded.allergies$q$, cl, M)),
+      's', jsonb_build_array('select allergies, body from client_notes'));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Notas: la clienta NO cambia sus notas', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into client_notes (client_id, allergies) values (%L, %L)
+           on conflict (client_id) do update set allergies = excluded.allergies$q$, cl, M)),
+      's', jsonb_build_array(
+        format($q$update client_notes set allergies = '' where client_id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Notas: sin sesión NO se leen', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into client_notes (client_id, allergies) values (%L, %L)
+           on conflict (client_id) do update set allergies = excluded.allergies$q$, cl, M)),
+      's', jsonb_build_array('select 1 from client_notes'));
+
+    -- ---------- Foto de perfil ----------
+    -- como la app: subir con upsert (si la clienta ya tiene foto, la "cambia" y se deshace)
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: subir y cambiar (storage avatars) y guardarla en su perfil', 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)
+         on conflict (bucket_id, name) do update set updated_at = now()$q$, cl || '/avatar.jpg'),
+      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)
+         on conflict (bucket_id, name) do update set updated_at = now()$q$, cl || '/avatar.jpg'),
+      format($q$select 1 from storage.objects where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg'),
+      format($q$update profiles set avatar_url = %L where id = %L$q$, cl || '/avatar.jpg', cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Foto de perfil: la coach ve la de su clienta',
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+      's', jsonb_build_array(
+        format($q$select 1 from storage.objects where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg')));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Foto de perfil: la coach NO cambia la de su clienta', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+      's', jsonb_build_array(
+        format($q$update storage.objects set updated_at = now() where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg')));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: la clienta NO sube a la carpeta de otra', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)$q$, co || '/avatar.webp')));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: la clienta NO sube otros archivos a su carpeta', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)$q$, cl || '/' || M || '.jpg')));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: la clienta NO ve la de otra', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, co || '/avatar.jpg')),
+      's', jsonb_build_array(
+        format($q$select 1 from storage.objects where bucket_id = 'avatars' and name not like %L$q$, cl || '/%')));
+
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Foto de perfil: sin sesión NO se ve ninguna', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+      's', jsonb_build_array($q$select 1 from storage.objects where bucket_id = 'avatars'$q$));
+
+    -- ---------- Google Meet ----------
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Meet: la coach guarda su enlace fijo y lo lee (RPC)', 's', jsonb_build_array(
+      $q$select public.set_meet_url('https://meet.google.com/abc-defg-hij')$q$,
+      $q$select 1 where public.coach_meet_url() = 'https://meet.google.com/abc-defg-hij'$q$));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Meet: la coach pone un enlace en una cita', 's', jsonb_build_array(
+      format($q$insert into appointments (client_id, created_by, title, kind, starts_at, meet_url)
+         values (%L, %L, %L, 'videollamada', now(), 'https://meet.google.com/abc-defg-hij')$q$, cl, co, M),
+      format($q$update appointments set meet_url = 'https://meet.google.com/xyz' where title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Meet: la clienta lee el enlace fijo de su coach (RPC)',
+      'prep', jsonb_build_array(
+        format($q$update profiles set meet_url = 'https://meet.google.com/abc-defg-hij' where id = %L$q$, co)),
+      's', jsonb_build_array(
+        $q$select 1 where public.coach_meet_url() = 'https://meet.google.com/abc-defg-hij'$q$));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Meet: la clienta edita una cita sin tocar su enlace',
+      'prep', jsonb_build_array(
+        format($q$insert into appointments (client_id, created_by, title, kind, starts_at, meet_url)
+           values (%L, %L, %L, 'videollamada', now(), 'https://meet.google.com/abc-defg-hij')$q$, cl, co, M)),
+      's', jsonb_build_array(
+        format($q$update appointments set note = 'x' where title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Meet: NO acepta un enlace fijo que no sea de Meet', 'neg', true, 's', jsonb_build_array(
+      $q$select public.set_meet_url('https://meet.google.com.malo.example/abc')$q$));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Meet: NO acepta en una cita un enlace que no sea de Meet', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into appointments (client_id, created_by, title, kind, starts_at, meet_url)
+         values (%L, %L, %L, 'videollamada', now(), 'http://meet.google.com/abc')$q$, cl, co, M)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Meet: la clienta NO guarda un enlace fijo (RPC)', 'neg', true, 's', jsonb_build_array(
+      $q$select public.set_meet_url('https://meet.google.com/abc')$q$));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Meet: la clienta NO guarda un enlace fijo (update directo)', 'neg', true, 's', jsonb_build_array(
+      format($q$update profiles set meet_url = 'https://meet.google.com/abc' where id = %L$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Meet: la clienta NO cambia el enlace de una cita', 'neg', true,
+      'prep', jsonb_build_array(
+        format($q$insert into appointments (client_id, created_by, title, kind, starts_at) values (%L, %L, %L, 'videollamada', now())$q$, cl, co, M)),
+      's', jsonb_build_array(
+        format($q$update appointments set meet_url = 'https://meet.google.com/abc' where title = %L$q$, M)));
+
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Meet: sin sesión NO se lee el enlace (RPC)', 'neg', true, 's', jsonb_build_array(
+      'select public.coach_meet_url()'));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
@@ -741,7 +904,7 @@ begin
     despues := despues || jsonb_build_object(tb, h);
   end loop;
   execute $q$select md5(coalesce(string_agg(x::text, '|' order by x::text), ''))
-            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos')$q$ into h;
+            from storage.objects x where bucket_id in ('chat-media', 'progress-photos', 'recipe-photos', 'avatars')$q$ into h;
   despues := despues || jsonb_build_object('storage.objects', h);
   select coalesce(array_agg(k), '{}') into cambiadas
     from jsonb_object_keys(antes) k where antes->>k is distinct from despues->>k;
@@ -765,7 +928,7 @@ begin
        + (select count(*) from recipes where name like M || '%')
        + (select count(*) from suggestions where body = M or coach_reply = M)
        + (select count(*) from check_ins where comments = M or coach_reply = M)
-       + (select count(*) from client_notes where body = M)
+       + (select count(*) from client_notes where M in (body, allergies, disliked_foods, wanted_foods, exercise_prefs))
        + (select count(*) from measurements where note = M)
        + (select count(*) from exercise_logs where note = M)
        + (select count(*) from profiles where goals = M)
@@ -773,6 +936,7 @@ begin
        + (select count(*) from storage.objects where position(M in name) > 0)
        + (select count(*) from push_subscriptions where position(M in endpoint) > 0)
        + (select count(*) from foods where name like M || '%')
+       + (select count(*) from shopping_checks where item_key like M || '%')
     into restos;
   insert into diag (quien, prueba, resultado, mensaje)
   values ('-', 'Limpieza: filas con la marca __diag__', case when restos = 0 then 'OK' else 'FALLA' end,

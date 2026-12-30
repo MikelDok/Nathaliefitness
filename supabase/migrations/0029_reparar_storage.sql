@@ -5,7 +5,8 @@
 --
 -- Si se vacía Storage, ejecutar esta migración: vuelve a crear los 3
 -- buckets y las 11 policies de storage.objects de la 0005, la 0010 y la
--- 0020, sin cambios. Re-ejecutable. No borra ni recupera archivos.
+-- 0020, sin cambios. Desde la 0031 incluye también el bucket avatars (4
+-- buckets y 16 policies en total). Re-ejecutable. No borra ni recupera archivos.
 -- Ejecutar en el SQL Editor DESPUÉS de la 0028 (usa is_coach e is_coach_of).
 -- ============================================================
 
@@ -152,16 +153,58 @@ create policy "recipe photos coach delete" on storage.objects for delete to auth
          and public.is_coach()
          and not public.recipe_photo_in_use(name));
 
+-- ---------- 4. avatars (0031): privado, 2 MB, solo imágenes ----------
+-- Añadido después de aplicarla en producción (allí lo crea la 0031).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', false, 2097152,
+        array['image/jpeg','image/png','image/webp'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- Cada usuaria, solo su archivo: {su id}/avatar.jpg|jpeg|png|webp. Cambiar la
+-- foto sobrescribe (upsert), que pide permiso de insert, select y update.
+drop policy if exists "avatar own select" on storage.objects;
+create policy "avatar own select" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and name ~ ('^' || auth.uid()::text || '/avatar\.(jpg|jpeg|png|webp)$'));
+
+drop policy if exists "avatar own insert" on storage.objects;
+create policy "avatar own insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and name ~ ('^' || auth.uid()::text || '/avatar\.(jpg|jpeg|png|webp)$'));
+
+drop policy if exists "avatar own update" on storage.objects;
+create policy "avatar own update" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and name ~ ('^' || auth.uid()::text || '/avatar\.(jpg|jpeg|png|webp)$'))
+  with check (bucket_id = 'avatars' and name ~ ('^' || auth.uid()::text || '/avatar\.(jpg|jpeg|png|webp)$'));
+
+drop policy if exists "avatar own delete" on storage.objects;
+create policy "avatar own delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and name ~ ('^' || auth.uid()::text || '/avatar\.(jpg|jpeg|png|webp)$'));
+
+-- La coach ve (solo ver) la de sus clientas. Compara en texto, sin castear a uuid.
+drop policy if exists "avatar coach select" on storage.objects;
+create policy "avatar coach select" on storage.objects for select to authenticated
+  using (
+    bucket_id = 'avatars'
+    and exists (
+      select 1 from public.profiles p
+      where p.id::text = (storage.foldername(name))[1]
+        and p.coach_id = auth.uid()
+    )
+  );
+
 -- ---------- Comprobación ----------
--- La tercera columna: recipe-photos es público y los otros dos, privados.
+-- La tercera columna: recipe-photos es público y los otros tres, privados.
 select
   (select count(*) from storage.buckets
-    where id in ('progress-photos', 'chat-media', 'recipe-photos')) as buckets,
+    where id in ('progress-photos', 'chat-media', 'recipe-photos', 'avatars')) as buckets,
   (select count(*) from pg_policies
     where schemaname = 'storage' and tablename = 'objects' and policyname in (
       'clients upload own photos', 'clients read own photos', 'clients delete own photos', 'coach reads shared photos',
       'chat media read', 'chat media upload', 'chat media delete',
-      'recipe photos coach select', 'recipe photos coach insert', 'recipe photos coach update', 'recipe photos coach delete')) as policies,
+      'recipe photos coach select', 'recipe photos coach insert', 'recipe photos coach update', 'recipe photos coach delete',
+      'avatar own select', 'avatar own insert', 'avatar own update', 'avatar own delete', 'avatar coach select')) as policies,
   (select bool_and(public = (id = 'recipe-photos')) from storage.buckets
-    where id in ('progress-photos', 'chat-media', 'recipe-photos')) as visibilidad_correcta;
--- Esperado: 3 | 11 | true
+    where id in ('progress-photos', 'chat-media', 'recipe-photos', 'avatars')) as visibilidad_correcta;
+-- Esperado: 4 | 16 | true
