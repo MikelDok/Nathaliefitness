@@ -137,7 +137,7 @@ export default function Compra() {
             </div>
             {checks.failed && (
               <p role="status" className="mt-3 rounded-xl bg-danger/15 p-3 text-xs text-danger">
-                Lo último que has marcado aún no se ha podido guardar. Lo reintentaremos al volver la conexión: no cierres la app.
+                Ahora mismo no se puede sincronizar tu lista. Puedes seguir marcando: lo guardaremos al volver la conexión, no cierres la app.
               </p>
             )}
             {items.length === 0 ? (
