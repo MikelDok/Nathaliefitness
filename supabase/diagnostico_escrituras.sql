@@ -932,6 +932,19 @@ begin
         format($q$insert into client_billing (client_id, amount, starts_on, note) values (%L, 1, %L, %L)$q$, cl, hoy, M)));
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Estado: la clienta NO cambia su estado', 'neg', true, 's', jsonb_build_array(
       format($q$insert into client_status_log (client_id, status, changed_on, reason) values (%L, 'activa', %L, %L)$q$, cl, hoy, M)));
+
+    -- ================= FUNCIONES (0033) =================
+    -- sin sesión no se ejecuta ninguna SECURITY DEFINER; las de trigger, nadie
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Funciones: sin sesión NO se ejecuta is_coach_of', 'neg', true, 's', jsonb_build_array(
+      format('select public.is_coach_of(%L)', cl)));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Funciones: sin sesión NO se ejecuta is_coach', 'neg', true, 's', jsonb_build_array(
+      'select public.is_coach()'));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Funciones: con sesión NO queda ninguna de trigger ejecutable', 'neg', true, 's', jsonb_build_array(
+      $q$select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype
+          and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')$q$));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Funciones: las de las policies siguen funcionando con sesión', 's', jsonb_build_array(
+      format('select 1 where public.is_coach() and public.is_coach_of(%L)', cl)));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
