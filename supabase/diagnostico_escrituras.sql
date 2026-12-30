@@ -773,24 +773,31 @@ begin
       's', jsonb_build_array('select 1 from client_notes'));
 
     -- ---------- Foto de perfil ----------
-    -- como la app: subir con upsert (si la clienta ya tiene foto, la "cambia" y se deshace)
-    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: subir y cambiar (storage avatars) y guardarla en su perfil', 's', jsonb_build_array(
-      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)
-         on conflict (bucket_id, name) do update set updated_at = now()$q$, cl || '/avatar.jpg'),
-      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L)
-         on conflict (bucket_id, name) do update set updated_at = now()$q$, cl || '/avatar.jpg'),
-      format($q$select 1 from storage.objects where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg'),
+    -- "on conflict do nothing" sin columnas: storage.objects ya no tiene un único
+    -- simple (bucket_id, name), sino índices parciales por versión, y nombrarlas da 42P10.
+    -- Si la clienta ya tiene foto, no se inserta otra; el cambio se prueba con un update.
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: subir (storage avatars) y guardarla en su perfil', 's', jsonb_build_array(
+      format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, cl || '/avatar.jpg'),
+      format($q$do $d$ begin
+           if not exists (select 1 from storage.objects where bucket_id = 'avatars' and name = %L) then raise exception 'No ve su foto'; end if;
+         end $d$ $q$, cl || '/avatar.jpg'),
       format($q$update profiles set avatar_url = %L where id = %L$q$, cl || '/avatar.jpg', cl)));
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: cambiar la suya',
+      'prep', jsonb_build_array(
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, cl || '/avatar.jpg')),
+      's', jsonb_build_array(
+        format($q$update storage.objects set updated_at = now() where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg')));
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Foto de perfil: la coach ve la de su clienta',
       'prep', jsonb_build_array(
-        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, cl || '/avatar.jpg')),
       's', jsonb_build_array(
         format($q$select 1 from storage.objects where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg')));
 
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Foto de perfil: la coach NO cambia la de su clienta', 'neg', true,
       'prep', jsonb_build_array(
-        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, cl || '/avatar.jpg')),
       's', jsonb_build_array(
         format($q$update storage.objects set updated_at = now() where bucket_id = 'avatars' and name = %L$q$, cl || '/avatar.jpg')));
 
@@ -802,13 +809,13 @@ begin
 
     t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Foto de perfil: la clienta NO ve la de otra', 'neg', true,
       'prep', jsonb_build_array(
-        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, co || '/avatar.jpg')),
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, co || '/avatar.jpg')),
       's', jsonb_build_array(
         format($q$select 1 from storage.objects where bucket_id = 'avatars' and name not like %L$q$, cl || '/%')));
 
     t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Foto de perfil: sin sesión NO se ve ninguna', 'neg', true,
       'prep', jsonb_build_array(
-        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict (bucket_id, name) do nothing$q$, cl || '/avatar.jpg')),
+        format($q$insert into storage.objects (bucket_id, name) values ('avatars', %L) on conflict do nothing$q$, cl || '/avatar.jpg')),
       's', jsonb_build_array($q$select 1 from storage.objects where bucket_id = 'avatars'$q$));
 
     -- ---------- Google Meet ----------

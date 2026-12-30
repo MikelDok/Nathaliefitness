@@ -733,15 +733,20 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0027 | Indicaciones del plan de comidas: `meal_plans.notes` y `duplicate_meal_plan` las copia. Aplicada (diciembre 2026) |
 
-| 0028 | Solo una entrenadora crea contenido: `is_coach()` en las policies de la coach de `leads`, `exercises`, `programs`, `program_exercises`, `meal_plans`, `meals` y `faqs`. **Pendiente de aplicar** |
+| 0028 | Solo una entrenadora crea contenido: `is_coach()` en las policies de la coach de `leads`, `exercises`, `programs`, `program_exercises`, `meal_plans`, `meals` y `faqs`. **Aplicada** en producción (28/12/2026) |
 
 | 0029 | Reparar Storage: los 3 buckets (`progress-photos`, `chat-media`, `recipe-photos`), las 11 policies de `storage.objects` (0005, 0010, 0020) y `in_chat_thread` / `recipe_photo_in_use`. **APLICADA** a mano en producción (28/12/2026). Después se le añadió el bucket `avatars` (0031): 4 buckets y 16 policies. **Si se vacía Storage, ejecutar la 0029** (los archivos no se recuperan) |
 
-| 0030 | Recetas nuevas: `recipes.servings` y **borrado de todas las recetas y categorías** (solo la primera vez que se ejecuta; no toca `meals`). **Pendiente de aplicar** |
+| 0030 | Recetas nuevas: `recipes.servings` y **borrado de todas las recetas y categorías** (solo la primera vez que se ejecuta; no toca `meals`). **Aplicada** en producción (28/12/2026) |
 
-| 0031 | Tanda 13: `shopping_checks`, apartados de `client_notes`, bucket privado `avatars` y Google Meet (`profiles.meet_url`, `appointments.meet_url`, RPC `set_meet_url` y `coach_meet_url`). No borra datos. **Pendiente de aplicar** |
+| 0031 | Tanda 13: `shopping_checks`, apartados de `client_notes`, bucket privado `avatars` y Google Meet (`profiles.meet_url`, `appointments.meet_url`, RPC `set_meet_url` y `coach_meet_url`). No borra datos. **Aplicada** en producción (30/12/2026), comprobación OK |
 
 **La siguiente es `0032_…`.**
+
+En Supabase `storage.objects` es versionado: ya no hay índice único simple
+(`bucket_id`, `name`), sino parciales (`idx_objects_null_version`,
+`idx_objects_current_version`). En SQL, usar `on conflict do nothing` **sin
+columnas** (con ellas da 42P10) y, para cambiar un archivo, un update aparte.
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
@@ -868,7 +873,7 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   "Revisiones:" (update directo de la clienta → 42501).
 
 - Tanda 13 (diciembre 2026): casillas de la compra, notas por apartados,
-  foto de perfil y Meet. Necesita la 0031; sin ella, lo de siempre funciona.
+  foto de perfil y Meet (0031 **aplicada**, 30/12/2026).
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
