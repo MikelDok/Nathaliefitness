@@ -43,7 +43,7 @@ declare
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
     'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
     'push_subscriptions','foods','food_usage','shopping_checks',
-    'client_billing','payments','client_status_log'];
+    'client_billing','payments','client_status_log','push_muted','push_log'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -103,6 +103,16 @@ begin
       exists (select 1 from pg_extension where extname = 'pg_net') as net,
       (select count(*) from vault.decrypted_secrets
         where name in ('push_webhook_url', 'push_webhook_secret') and coalesce(decrypted_secret, '') <> '') as secretos) x;
+
+  -- avisos automáticos (0034): los 6 triggers y la tarea diaria de pg_cron
+  select count(*) into c from pg_trigger where not tgisinternal and tgfoid = 'public.push_on_event()'::regprocedure;
+  s := 'false';
+  if to_regclass('cron.job') is not null then
+    execute $q$select exists (select 1 from cron.job where jobname = 'nea-avisos-diarios' and active)::text$q$ into s;
+  end if;
+  insert into diag (quien, prueba, resultado, mensaje)
+  values ('-', 'Avisos: configuración', case when c = 6 and s = 'true' then 'OK' when c = 6 then 'AVISO' else 'FALLA' end,
+    format('triggers=%s de 6, tarea diaria=%s', c, s));
 
   -- ejercicio del programa de la clienta (el activo primero)
   select pe2.id into pe from program_exercises pe2 join programs p on p.id = pe2.program_id
@@ -945,6 +955,86 @@ begin
           and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')$q$));
     t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Funciones: las de las policies siguen funcionando con sesión', 's', jsonb_build_array(
       format('select 1 where public.is_coach() and public.is_coach_of(%L)', cl)));
+
+    -- ================= AVISOS AUTOMÁTICOS (0034) =================
+    -- Como en el chat: lo encolado con pg_net se deshace con la prueba.
+    -- Todo se guarda aunque falle el aviso.
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: el plan se activa aunque falle el aviso',
+      'prep', jsonb_build_array(
+        $q$select set_config('nea.push_simular_fallo', '1', true)$q$,
+        format($q$insert into meal_plans (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$select public.set_active_meal_plan(id) from meal_plans where title = %L$q$, M),
+        format($q$select 1 from meal_plans where title = %L and is_active$q$, M)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: el programa se activa aunque falle el aviso',
+      'prep', jsonb_build_array(
+        $q$select set_config('nea.push_simular_fallo', '1', true)$q$,
+        format($q$insert into programs (coach_id, client_id, title) values (%L, %L, %L)$q$, co, cl, M)),
+      's', jsonb_build_array(
+        format($q$select public.set_active_program(id) from programs where title = %L$q$, M),
+        format($q$select 1 from programs where title = %L and is_active$q$, M)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: la cita se guarda aunque falle el aviso',
+      'prep', jsonb_build_array($q$select set_config('nea.push_simular_fallo', '1', true)$q$),
+      's', jsonb_build_array(
+        format($q$insert into appointments (client_id, created_by, title, starts_at) values (%L, %L, %L, now() + interval '2 days')$q$, cl, co, M)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: el check-in se guarda aunque falle el aviso',
+      'prep', jsonb_build_array($q$select set_config('nea.push_simular_fallo', '1', true)$q$),
+      's', jsonb_build_array(
+        format($q$insert into check_ins (client_id, week_start, energy, comments) values (%L, '2000-01-03', 3, %L)$q$, cl, M)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: la respuesta se guarda aunque falle el aviso',
+      'prep', jsonb_build_array(
+        $q$select set_config('nea.push_simular_fallo', '1', true)$q$,
+        format($q$insert into check_ins (client_id, week_start, energy, comments) values (%L, '2000-01-03', 3, %L)$q$, cl, M)),
+      's', jsonb_build_array(
+        format($q$update check_ins set coach_reply = %L, replied_at = now() where client_id = %L and week_start = '2000-01-03'$q$, M, cl)));
+
+    -- interruptores
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: la clienta desactiva y activa un tipo',
+      'prep', jsonb_build_array(format('delete from push_muted where user_id = %L', cl)), 's', jsonb_build_array(
+      format($q$insert into push_muted (user_id, kind) values (%L, 'dieta')$q$, cl),
+      format($q$delete from push_muted where user_id = %L and kind = 'dieta'$q$, cl)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: la coach desactiva y activa un tipo',
+      'prep', jsonb_build_array(format('delete from push_muted where user_id = %L', co)), 's', jsonb_build_array(
+      format($q$insert into push_muted (user_id, kind) values (%L, 'cuotas')$q$, co),
+      format($q$delete from push_muted where user_id = %L and kind = 'cuotas'$q$, co)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: la clienta NO cambia los de su coach', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into push_muted (user_id, kind) values (%L, 'alta')$q$, co)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: la coach NO lee los de su clienta', 'neg', true,
+      'prep', jsonb_build_array(format($q$insert into push_muted (user_id, kind) values (%L, 'dieta') on conflict do nothing$q$, cl)),
+      's', jsonb_build_array(format('select 1 from push_muted where user_id = %L', cl)));
+    t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Avisos: sin sesión NO se leen los interruptores', 'neg', true, 's', jsonb_build_array(
+      'select 1 from push_muted'));
+
+    -- piezas del servidor
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: con sesión NO se lee el registro de enviados', 'neg', true, 's', jsonb_build_array(
+      'select 1 from push_log'));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: con sesión NO se reservan avisos', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.push_claim(%L, 'dieta', '', 10)$q$, cl)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Avisos: con sesión NO se lanza el aviso diario', 'neg', true, 's', jsonb_build_array(
+      'select public.push_daily(true)'));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Avisos: con sesión NO se llama a las rutas', 'neg', true, 's', jsonb_build_array(
+      $q$select public.push_call('evento', '{}')$q$));
+    t := t || jsonb_build_object('q', 'servidor', 'rol', 'service_role', 'p', 'Avisos: el servidor reserva uno y no lo repite', 's', jsonb_build_array(
+      format($q$select 1 where public.push_claim(%L, 'dieta', %L, 10) is not null$q$, cl, M),
+      format($q$select 1 where public.push_claim(%L, 'dieta', %L, 10) is null$q$, cl, M)));
+    t := t || jsonb_build_object('q', 'servidor', 'rol', 'service_role', 'p', 'Avisos: el servidor lee lo del aviso diario', 's', jsonb_build_array(
+      'select 1 from client_billing', 'select 1 from client_status_log', 'select 1 from push_muted',
+      format('select 1 from profiles where id = %L', cl),
+      format('select 1 from public.review_overview() where client_id = %L', cl)));
+
+    -- fecha de nacimiento
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Nacimiento: la clienta pone la suya', 's', jsonb_build_array(
+      format($q$update profiles set birth_date = '1990-05-17' where id = %L$q$, cl)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Nacimiento: la coach la pone y la quita', 's', jsonb_build_array(
+      format($q$select public.set_birth_date(%L, '1990-05-17')$q$, cl),
+      format($q$select 1 from profiles where id = %L and birth_date = '1990-05-17'$q$, cl),
+      format($q$select public.set_birth_date(%L, null)$q$, cl)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Nacimiento: NO acepta una fecha futura', 'neg', true, 's', jsonb_build_array(
+      format($q$update profiles set birth_date = current_date + 2 where id = %L$q$, cl)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Nacimiento: la clienta NO cambia la de otra (RPC)', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.set_birth_date(%L, '1990-05-17')$q$, co)));
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Nacimiento: la coach NO la cambia a quien no es clienta suya', 'neg', true, 's', jsonb_build_array(
+      format($q$select public.set_birth_date(%L, '1990-05-17')$q$, co)));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
