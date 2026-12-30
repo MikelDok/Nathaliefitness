@@ -77,8 +77,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     `/recuperar`, `/nueva-contrasena`, `/privacidad`, y todo el panel de la
     coach (`CoachHeader`, Resumen, ficha, chat/agenda de la ficha, programas y
     constructor, nutrición, editor y lista de la compra, ejercicios,
-    sugerencias, FAQs). Sin migrar: `diario/` (oculto). El informe y la hoja
-    impresa de la compra siguen en papel blanco con hex (solo heredan la
+    sugerencias, FAQs). Sin migrar: `diario/` (oculto). La hoja
+    impresa de la compra sigue en papel blanco con hex (solo heredan la
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
     columnas (icono + etiqueta) sin deslizar; desde md, chips que
@@ -167,11 +167,13 @@ src/app/
     entreno/  progreso/  nutricion/  diario/  compra/
     habitos/  checkin/   mensajes/   agenda/  perfil/
     sugerencias/  faqs/  (se llega desde Perfil; diario/ sin accesos, oculto)
+    (pdf)/ (grupo aparte, sin BottomNav): nutricion/pdf  entreno/pdf  progreso/pdf
     guia/                Guía de ejercicios con mapa corporal (desde Entreno)
   ejercicio/[id]/        Detalle de ejercicio + registro de series
   coach/                 Entrenadora, con CoachGate
     page.tsx             Panel (lista de clientas)
     clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /pagos, /informe imprimible)
+                         nutricion/[id] y programas/[id] tienen además /pdf
     plantillas/          Todas las plantillas (entreno y nutrición): abrir, duplicar, cargar a una clienta
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
     alimentos/           Base de alimentos (historial, búsqueda, escáner)
@@ -370,8 +372,8 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   lógica en `src/lib/theme.ts`. Script inline en el `<head>` del layout raíz
   (sin parpadeo) + `ThemeSync` (reaplica tras el remontaje de Strict Mode en
   desarrollo y sigue a "Sistema"). Selector `ThemeSwitcher` en Perfil y en la
-  cabecera del panel. El informe imprimible es papel blanco en ambos temas
-  (sus hex son intencionados); el manifest se queda en el bg oscuro (`#0b0b0c`).
+  cabecera del panel. Los PDF (`.sheet`) son papel blanco con los tokens
+  claros en ambos temas; el manifest se queda en el bg oscuro (`#0b0b0c`).
 - **Fechas de calendario en hora local**: `src/lib/dates.ts` es la fuente
   única (`localDay`, `localMonday`, `parseLocalDay`, `addDays`) para
   `performed_at`, `logged_on` (hábitos y agua), `week_start` (check-ins),
@@ -382,6 +384,21 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `dateKey`/`parseDateKey` (agenda) son alias de estas.
 - Cifras decimales en pantalla con coma: `fmtNum` / `fmtDelta` de
   `src/lib/progress.ts` (el Excel conserva números).
+- **PDF** (`components/print/`): vistas imprimibles + `window.print()`, A4, sin
+  librerías. `PrintPage` pone la barra (no se imprime) y la hoja `.sheet`
+  (`globals.css`): tokens claros, **nada por debajo de 11 pt**.
+  - `MealPlanPdf` y `ProgramPdf`: con id, la coach (editor, Plantillas); sin id,
+    el plan activo de la clienta. `?semana=2` elige la semana; `volver=lista`
+    vuelve a Plantillas.
+  - Nutrición: la semana en una página si cabe (`Week` mide una copia oculta de
+    182 mm); si no, una por día; su compra al final. La clienta no ve kcal ni
+    macros y su consulta no los pide; la coach, con casilla sin marcar.
+  - Entreno: los ejercicios ocultos no salen, tampoco para la coach.
+  - `EvolutionPdf` (`/coach/clientes/[id]/informe` y `/progreso/pdf`): rango,
+    peso, medidas y fotos. **La coach, solo las compartidas**; la clienta, todas
+    las suyas. "Primera y última" va por ángulo. URLs firmadas de 120 s; no deja
+    imprimir hasta que cargan, y la que falla deja un hueco con aviso. La gráfica
+    es un SVG propio: Recharts mide la pantalla y no sirve para papel.
 - **Pagos, ingresos y altas/bajas** (0032, solo la coach; la app NO cobra).
   Cálculos puros en `src/lib/billing.ts`; formulario único `PaymentForm`.
   - `client_billing` (cuota, una fila por clienta), `payments` y
@@ -426,7 +443,7 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `aggregate`, `formatItem`, `toPlainText`). `parseLine` ignora guiones y
   viñetas al principio ("- 20 g pan wasa"). La clienta (`/compra`) elige una
   semana; la coach (`/coach/nutricion/[id]/compra`) varias, copia texto para
-  WhatsApp e imprime una hoja blanca (con hex, como el informe).
+  WhatsApp e imprime una hoja blanca (con hex).
   **Agrupada por categorías del súper** (sin IA, sin migración), en este
   orden: Frutas y verduras · Carne y pescado · Huevos y lácteos · Pan,
   cereales y legumbres · Despensa · Congelados · Bebidas · Otros; solo las
@@ -766,7 +783,11 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0032 | Pagos y altas/bajas: `client_billing`, `payments` (trigger que mueve la próxima renovación) y `client_status_log` (alta automática al crear la cuenta + alta de las que ya existían). Solo la coach. No borra datos. **PENDIENTE de aplicar** (sin ella la app funciona; Pagos y Estado lo avisan) |
 
-**La siguiente es `0033_…`.**
+| 0033 | Endurecer funciones: `search_path` fijo en `is_coach_of` y `touch_updated_at`; las SECURITY DEFINER sin acceso para anon y, con sesión, solo las 8 que usan las policies o la app; las de trigger, nadie. No toca datos. **PENDIENTE de aplicar**, después de la 0032 |
+
+**La siguiente es `0034_…`.** Una función SECURITY DEFINER nueva lleva siempre
+`set search_path = public` y `revoke execute … from public, anon` (y también
+`authenticated` si es de trigger); si la usa la app, añadirla a la lista de la 0033.
 
 En Supabase `storage.objects` es versionado: ya no hay índice único simple
 (`bucket_id`, `name`), sino parciales (`idx_objects_null_version`,
@@ -777,7 +798,7 @@ columnas** (con ellas da 42P10) y, para cambiar un archivo, un update aparte.
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0032): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0033): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -908,6 +929,8 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   foto de perfil y Meet (0031 **aplicada**, 30/12/2026).
 - Tanda 16 (diciembre 2026): cuotas, pagos, ingresos y altas/bajas en el
   panel (0032 **pendiente de aplicar**).
+- Tanda 14 (diciembre 2026): PDF de nutrición, entreno y evolución; 0033
+  **pendiente de aplicar**.
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
@@ -924,7 +947,8 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   `findByCode`.
 - **Form-check**: la clienta sube vídeos de su ejecución para que la coach los
   corrija. `src/lib/media.ts` ya es genérico para reutilizarlo.
-- **PDF del plan** (entreno/nutrición) para enviar o descargar.
+- **"Leaked password protection"** (aviso del Security Advisor): solo en el plan
+  Pro de Supabase o superior; en Free no se puede activar y el aviso se queda.
 - **Notificaciones, fase 2**: avisos de revisión (la fase 1, chat, está
   hecha y configurada en producción: 0024, 30/12/2026).
 - **SMTP propio** (p. ej. Resend con dominio verificado) en Supabase → Auth →
