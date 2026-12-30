@@ -82,8 +82,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
     columnas (icono + etiqueta) sin deslizar; desde md, chips que
-    saltan de línea si no caben. 11 pestañas (la primera, Plantillas; las
-    últimas, Recetas y Alimentos); Mensajes lleva el contador de no leídos.
+    saltan de línea si no caben. 12 pestañas (la primera, Plantillas; las
+    últimas, Recetas, Alimentos y Ajustes); Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
     como iconos con `aria-label` (Pencil, Trash2, ArrowUp/ArrowDown,
@@ -136,7 +136,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   raciones, suma en la lista de la compra y clave de las casillas) y
   `node scripts/probar-meet.mjs` (enlaces de Meet y cuándo sale el botón) y
   `node scripts/probar-pagos.mjs` (renovaciones, vencimientos e ingresos) y
-  `node scripts/probar-avisos.mjs` (avisos automáticos: quién, cuándo, sin repetir).
+  `node scripts/probar-avisos.mjs` (avisos automáticos: quién, cuándo, sin repetir) y
+  `node scripts/probar-necesidades.mjs` (cuestionario, ajustes y avisos de la calculadora).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -163,6 +164,7 @@ src/app/
   privacidad/            Política de privacidad piloto (público)
   creditos/              Licencias de terceros (público, lee THIRD_PARTY_NOTICES.md)
   bienvenida/            Bienvenida de la clienta (3 pantallas; ?repaso=1 desde Perfil)
+  cuestionario/          Cuestionario inicial (tras la bienvenida y desde Perfil)
   (tabs)/                Clienta, con AuthGate + BottomNav
     page.tsx             Inicio
     entreno/  progreso/  nutricion/  diario/  compra/
@@ -179,6 +181,7 @@ src/app/
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
     alimentos/           Base de alimentos (historial, búsqueda, escáner)
     importar/            Subir un PDF o Word → plantillas (+ copia para una clienta)
+    ajustes/             Configuración de la calculadora nutricional (0035)
     pagos/               Cifras del mes, vencimientos e ingresos (0032)
     sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
@@ -656,13 +659,14 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   trabajas" en Entreno (`MuscleDay`, solo ejercicios visibles; no sale en
   descanso ni sin programa) y mini silueta en el detalle de ejercicio.
 - Bienvenida (`/bienvenida`, 0016): la primera vez que entra una clienta
-  (también las que ya usaban la app). Cuatro pantallas (hola de Nathalie, lo que
-  va a encontrar, objetivo + agua, instalar la app y activar los avisos), con puntos de progreso, Atrás/Saltar,
+  (también las que ya usaban la app). Tres pantallas (hola de Nathalie, lo que
+  va a encontrar, instalar la app y activar los avisos; el objetivo y el agua
+  están en el cuestionario), con puntos de progreso, Atrás/Saltar,
   deslizar y foco en el título de cada pantalla; las ocultas son `inert`.
   Textos, foto opcional (`WELCOME_PHOTO`, si es null sale el logo) y opciones
-  de agua en `src/lib/welcome.ts`, para que Nathalie los cambie. "Empezar"
-  guarda `goals`, `water_goal_ml` y `onboarded_at`; "Saltar", solo
-  `onboarded_at`. Desde Perfil, `?repaso=1` no marca nada y vuelve a Perfil.
+  de agua en `src/lib/welcome.ts`, para que Nathalie los cambie. Al
+  terminar o saltar se pasa a `/cuestionario`, que guarda `goals`,
+  `water_goal_ml` y `onboarded_at`. Desde Perfil, `?repaso=1` no marca nada y vuelve a Perfil.
   En demo, una vez por sesión del navegador (`sessionStorage`).
 - Instalación de la PWA: `src/lib/install.ts` (`useInstall`, detección
   android / ios-safari / ios-otro / ordenador, "Ahora no" 7 días en
@@ -755,6 +759,34 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   - **Fecha de nacimiento**: `profiles.birth_date`, `components/BirthDate.tsx`; la
     clienta la edita en Perfil y la coach en la ficha con la RPC `set_birth_date`
     (`src/lib/birthday.ts`). La reutilizará la calculadora.
+- **Calculadora de necesidades y cuestionario inicial** (0035):
+  - **Las cuentas las hace la base** (`nutrition_recalc`), no la app: las provoca
+    la clienta (se pesa, cambia sus datos) pero solo las ve la coach. No duplicar
+    la fórmula en TypeScript. `src/lib/needs.ts` solo tiene textos, comprobaciones
+    y avisos. Triggers diferidos (`nutrition_on_change`): un cálculo por
+    transacción, y un fallo del cálculo nunca impide guardar.
+  - Tablas: `nutrition_intake` (cuestionario: lo escribe la clienta, la coach lo
+    lee), `nutrition_config` (parámetros, una fila por coach; los valores por
+    defecto son los DEFAULT de las columnas), `nutrition_params` (ajustes de la
+    coach por clienta; vacío = automático), `nutrition_calcs` (cálculo automático:
+    la última fila es la vigente y todas, el historial; solo escribe la base) y
+    `nutrition_targets` (**planificación asignada**, solo la cambia la coach).
+  - El peso sale siempre de `measurements` (el último) y la edad de
+    `profiles.birth_date`: el cuestionario solo crea la primera medición con peso.
+    Cumplir años no recalcula por sí solo; se actualiza en el siguiente cambio.
+  - Tramos: 7.500 pasos es Ligera y 10.000, Moderada (el límite de arriba entra).
+    El factor incluye el entreno. El % ajustado vale solo para el objetivo con el
+    que se eligió (`pct_goal`); fuera de rango se queda en el límite.
+  - Fijos en la función: 4/9/4 kcal por gramo y redondeos (kcal a 10, gramos a 1).
+  - `calc_id` de la planificación = cálculo que había al decidirla o revisarla; si
+    hay otro con cifras distintas, la ficha avisa ("El cálculo ha cambiado").
+  - El editor del plan usa la planificación asignada como objetivo y, si no hay,
+    `meal_plans.kcal_target`. Bloque de la ficha: `components/ClientNeeds.tsx`.
+  - Alergias, gustos y preferencias "según la clienta" salen junto a cada apartado
+    de `client_notes` sin pisarlo, y sus alergias también en `AllergyNotice`.
+  - Primer acceso: bienvenida → `/cuestionario`, que marca `onboarded_at` al
+    guardar o con "Lo completo luego" (`IntakeCard` lo recuerda en Inicio). Las que
+    ya usaban la app solo ven el recordatorio.
 - FAQs (`faqs`, 0013): la coach gestiona las suyas; la clienta lee solo las
   `published` de su coach (mismo patrón que `exercises`). Orden por `position`.
 
@@ -811,7 +843,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0034 | Avisos automáticos: `profiles.birth_date` (+ RPC `set_birth_date`), `push_muted`, `push_log` (`push_claim`), 6 triggers `push_on_event` y tarea diaria con `pg_cron` (`push_daily`). No borra datos ni envía nada al aplicarla. **PENDIENTE de aplicar**, después de la 0033 |
 
-**La siguiente es `0035_…`.** Una función SECURITY DEFINER nueva lleva siempre
+| 0035 | Calculadora nutricional y cuestionario inicial: 5 tablas `nutrition_*`, cálculo por triggers diferidos, RPC `save_intake` y `reset_nutrition_config`. No borra ni cambia datos. **PENDIENTE de aplicar**, después de la 0034 |
+
+**La siguiente es `0036_…`.** Una función SECURITY DEFINER nueva lleva siempre
 `set search_path = public` y `revoke execute … from public, anon` (y también
 `authenticated` si es de trigger); si la usa la app, añadirla a la lista de la 0033.
 
@@ -824,7 +858,7 @@ columnas** (con ellas da 42P10) y, para cambiar un archivo, un update aparte.
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0034): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0035): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -959,6 +993,8 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   **pendiente de aplicar**.
 - Tanda 17 (diciembre 2026): avisos automáticos, interruptores por tipo y fecha
   de nacimiento; 0034 **pendiente de aplicar**.
+- Tanda 15 (diciembre 2026): cuestionario inicial, calculadora de necesidades y
+  Ajustes; 0035 **pendiente de aplicar**.
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
