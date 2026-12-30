@@ -3,11 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Bell, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users, Video } from "lucide-react";
-import { EmptyState, ICON, PageHeader } from "@/components/ui";
+import { EmptyState, ICON, PageHeader, chip } from "@/components/ui";
 import UserAvatar from "@/components/UserAvatar";
 import { MeetSettings } from "@/components/Meet";
+import DuePayments from "@/components/DuePayments";
+import { StatusChip } from "@/components/ClientStatus";
 import ReviewsPending from "@/components/ReviewsPending";
 import { PushCard, PushSettings } from "@/components/Push";
+import { STATUSES, loadStatus, statusOf, type Status } from "@/lib/billing";
 import { useAvatars } from "@/lib/avatars";
 import { getSupabase } from "@/lib/supabase";
 import { parseLocalDay } from "@/lib/dates";
@@ -29,6 +32,9 @@ export default function CoachDashboard() {
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Client[]>([]);
   const avatars = useAvatars(clients);
+  // estado de cada clienta (0032); sin poder leerlo, todas activas
+  const [status, setStatus] = useState<Map<string, Status>>(new Map());
+  const [filter, setFilter] = useState<Status | "todas">("activa");
   const [checkins, setCheckins] = useState<CheckIn[]>([]);
   const [activity, setActivity] = useState<Record<string, Activity>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -57,6 +63,7 @@ export default function CoachDashboard() {
       const clientList = cl || [];
       setClients(clientList);
       setCheckins(ci || []);
+      setStatus((await loadStatus(sb)) ?? new Map());
       setUnread(await unreadByThread(sb, uid));
 
       // sugerencias sin revisar (la RLS ya limita a las de sus clientas)
@@ -116,8 +123,13 @@ export default function CoachDashboard() {
 
   const unreadEntries = Object.entries(unread).filter(([, n]) => n > 0);
 
-  // En riesgo: ≥5 días sin actividad, o nunca activa y alta hace ≥5 días
+  const isActive = (id: string) => statusOf(status, id) === "activa";
+  const activeCount = clients.filter((c) => isActive(c.id)).length;
+  const shown = clients.filter((c) => filter === "todas" || statusOf(status, c.id) === filter);
+
+  // En riesgo: ≥5 días sin actividad, o nunca activa y alta hace ≥5 días (ni pausadas ni finalizadas)
   const atRisk = clients.filter((c) => {
+    if (!isActive(c.id)) return false;
     const a = activity[c.id];
     if (!a) return false;
     if (a.days != null) return a.days >= 5;
@@ -139,7 +151,7 @@ export default function CoachDashboard() {
   const unreadTotal = unreadEntries.reduce((s, [, n]) => s + n, 0);
   const num = (n: number) => (loading ? "—" : n);
   const stats: { label: string; value: number | string; tone?: string; href?: string }[] = [
-    { label: "Clientas", value: num(clients.length) },
+    { label: "Clientas activas", value: num(activeCount) },
     { label: "Check-ins por revisar", value: num(checkins.length), tone: checkins.length > 0 ? "text-accent" : "" },
     { label: "En riesgo", value: num(atRisk.length), tone: atRisk.length > 0 ? "text-danger" : "" },
     { label: "Mensajes sin leer", value: num(unreadTotal), tone: unreadTotal > 0 ? "text-accent" : "", href: "/coach/mensajes" },
@@ -181,8 +193,18 @@ export default function CoachDashboard() {
               Aún no tienes clientas asignadas. Crea una cuenta de clienta y aparecerá aquí automáticamente.
             </EmptyState>
           ) : (
+            <>
+            <div className="flex flex-wrap gap-1 pt-3" role="radiogroup" aria-label="Filtrar por estado">
+              {[...STATUSES.map((s) => ({ value: s.value, label: s.plural })), { value: "todas" as const, label: "Todas" }].map((s) => (
+                <button key={s.value} role="radio" aria-checked={filter === s.value} onClick={() => setFilter(s.value)}
+                  className={chip(filter === s.value)}>
+                  {s.label} {s.value === "todas" ? clients.length : clients.filter((c) => statusOf(status, c.id) === s.value).length}
+                </button>
+              ))}
+            </div>
+            {shown.length === 0 && <p className="py-4 text-sm text-muted">Ninguna clienta en este estado.</p>}
             <ul className="divide-y divide-line">
-              {clients.map((c) => {
+              {shown.map((c) => {
                 const lab = activityLabel(c);
                 return (
                   <li key={c.id}>
@@ -195,6 +217,7 @@ export default function CoachDashboard() {
                           {lab.text}
                         </span>
                       </span>
+                      {filter === "todas" && !isActive(c.id) && <StatusChip status={statusOf(status, c.id)} />}
                       {pendingAppt[c.id] > 0 && (
                         <span className="chip min-h-6 shrink-0 gap-1 bg-accent/15 px-2 text-[10px] text-accent"
                           aria-label={`${pendingAppt[c.id]} citas por ver`}>
@@ -213,13 +236,15 @@ export default function CoachDashboard() {
                 );
               })}
             </ul>
+            </>
           )}
         </section>
 
         {/* ---------- Columna lateral: lo que pide atención ---------- */}
         <div className="space-y-8">
           {/* revisiones: se carga sola; no sale si no hay ninguna pendiente */}
-          <ReviewsPending />
+          <ReviewsPending skip={(id) => !isActive(id)} />
+          <DuePayments />
 
           {!loading && atRisk.length > 0 && (
             <section>

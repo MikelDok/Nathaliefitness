@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Apple, BookOpen, Dumbbell, HelpCircle, LayoutDashboard, LayoutTemplate, Lightbulb, ListVideo, LogOut, MessageCircle, Salad,
+  Apple, BookOpen, Dumbbell, HelpCircle, LayoutDashboard, LayoutTemplate, Lightbulb, ListVideo, LogOut, MessageCircle, Salad, Wallet,
   type LucideIcon,
 } from "lucide-react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
@@ -26,6 +26,7 @@ const nav: { href: string; label: string; Icon: LucideIcon }[] = [
   { href: "/coach/sugerencias", label: "Sugerencias", Icon: Lightbulb },
   { href: "/coach/faqs", label: "FAQs", Icon: HelpCircle },
   { href: "/coach/mensajes", label: "Mensajes", Icon: MessageCircle },
+  { href: "/coach/pagos", label: "Pagos", Icon: Wallet },
   { href: "/coach/recetas", label: "Recetas", Icon: BookOpen },
   { href: "/coach/alimentos", label: "Alimentos", Icon: Apple },
 ];

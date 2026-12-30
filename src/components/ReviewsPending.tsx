@@ -11,8 +11,9 @@ import { getSupabase } from "@/lib/supabase";
 import { demoReviews } from "@/lib/demo-data";
 import { loadReviews, overdueLabel, statusOf, type ReviewRow, type ReviewStatus } from "@/lib/reviews";
 
-export default function ReviewsPending() {
-  const [rows, setRows] = useState<{ r: ReviewRow; s: ReviewStatus }[]>([]);
+/** `skip`: clientas que no están activas (pausadas o finalizadas). */
+export default function ReviewsPending({ skip }: { skip: (clientId: string) => boolean }) {
+  const [all, setRows] = useState<{ r: ReviewRow; s: ReviewStatus }[]>([]);
 
   useEffect(() => {
     const sb = getSupabase();
@@ -25,6 +26,7 @@ export default function ReviewsPending() {
     })();
   }, []);
 
+  const rows = all.filter(({ r }) => !skip(r.client_id));
   if (rows.length === 0) return null;
   return (
     <section>
