@@ -85,6 +85,9 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
   const [clientName, setClientName] = useState("");
   // alergias de la clienta (notas privadas); undefined si no se han podido leer
   const [allergies, setAllergies] = useState<string | null | undefined>(null);
+  const [herAllergies, setHerAllergies] = useState<string | null>(null); // las del cuestionario (0035)
+  /** planificación asignada en la ficha: manda sobre el objetivo escrito en el plan */
+  const [assigned, setAssigned] = useState<Pick<Plan, "protein_g" | "fat_g" | "carbs_g"> & { kcal: number } | null>(null);
   const [planMsg, setPlanMsg] = useState<string | null>(null);
   const [slot, setSlot] = useState(slots[0]);
   const [name, setName] = useState("");
@@ -129,7 +132,15 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
       setClientName(c?.full_name || "");
       // select("*"): sin la 0031 la columna no existe y la consulta no debe fallar
       const { data: n, error } = await sb.from("client_notes").select("*").eq("client_id", p.client_id).maybeSingle();
-      setAllergies(error ? undefined : n?.allergies ?? null);
+      const [i, t] = await Promise.all([
+        sb.from("nutrition_intake").select("allergies").eq("client_id", p.client_id).maybeSingle(),
+        sb.from("nutrition_targets").select("kcal,protein_g,fat_g,carbs_g").eq("client_id", p.client_id).maybeSingle(),
+      ]);
+      // sin la 0035 la tabla no existe: entonces no hay cuestionario que comprobar
+      const unread = error || (i.error && !["PGRST205", "42P01"].includes(i.error.code));
+      setAllergies(unread ? undefined : n?.allergies ?? null);
+      setHerAllergies(i.data?.allergies ?? null);
+      setAssigned(t.data);
     }
     setPlanWeeks(p?.weeks || 1);
     setStartsOn(p?.starts_on || "");
@@ -459,7 +470,9 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
     load();
   }
 
-  const target = Number(plan?.kcal_target) || null;
+  // objetivo del día: el asignado en la ficha y, si no hay, el del plan
+  const aim = assigned ?? { kcal: plan?.kcal_target ?? null, protein_g: plan?.protein_g ?? null, fat_g: plan?.fat_g ?? null, carbs_g: plan?.carbs_g ?? null };
+  const target = Number(aim.kcal) || null;
   const left = target ? round1(target - tot("kcal")) : 0;
   // todas las franjas y, al final, las antiguas con otro nombre
   const daySlots = [...slots, ...new Set(dayMeals.map((m) => m.slot).filter((x) => !slots.some((k) => sameSlot(k, x))))];
@@ -542,8 +555,8 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
             </Link>
           </div>
         }>
-        {plan.kcal_target
-          ? `Objetivo: ${num(plan.kcal_target)} kcal · P ${plan.protein_g != null ? num(plan.protein_g) : "—"} · G ${plan.fat_g != null ? num(plan.fat_g) : "—"} · C ${plan.carbs_g != null ? num(plan.carbs_g) : "—"}`
+        {target
+          ? `Objetivo${assigned ? " asignado" : ""}: ${num(target)} kcal · P ${aim.protein_g != null ? num(aim.protein_g) : "—"} · G ${aim.fat_g != null ? num(aim.fat_g) : "—"} · C ${aim.carbs_g != null ? num(aim.carbs_g) : "—"}`
           : null}
       </PageHeader>
 
@@ -567,7 +580,7 @@ export default function EditorPlan({ params }: { params: Promise<{ id: string }>
         {goalLabel(plan.goal) && <span className="chip min-h-6 bg-surface px-2.5 text-[10px] text-ink">{goalLabel(plan.goal)}</span>}
       </div>
 
-      <AllergyNotice text={allergies} />
+      <AllergyNotice text={allergies} fromClient={herAllergies} />
       {allergies === undefined && (
         <p className="rounded-xl bg-danger/15 p-3 text-xs text-danger">No se han podido comprobar sus alergias. Míralas en su ficha.</p>
       )}
