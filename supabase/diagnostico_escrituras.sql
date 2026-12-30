@@ -42,7 +42,8 @@ declare
     'profiles','messages','exercise_logs','habits','habit_logs','water_logs','measurements',
     'progress_photos','check_ins','suggestions','appointments','client_notes','exercises',
     'programs','program_exercises','meal_plans','meals','faqs','recipe_categories','recipes',
-    'push_subscriptions','foods','food_usage','shopping_checks'];
+    'push_subscriptions','foods','food_usage','shopping_checks',
+    'client_billing','payments','client_status_log'];
   cl uuid; co uuid; pe uuid; hoy date := current_date;
   lunes date := date_trunc('week', current_date)::date;
   t jsonb := '[]';                                     -- lista de pruebas
@@ -52,6 +53,7 @@ declare
   antes jsonb := '{}'; despues jsonb := '{}'; tb text; h text; cambiadas text[] := '{}';
   restos int;
   plan_cl jsonb; casilla text;                         -- piezas comunes de la lista de la compra (0031)
+  cuota jsonb; pago text;                              -- piezas comunes de pagos (0032)
   plan_ajeno constant uuid := gen_random_uuid();
 begin
   select u.id into cl from auth.users u where lower(u.email) = lower(correo);
@@ -862,6 +864,74 @@ begin
 
     t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', 'Meet: sin sesión NO se lee el enlace (RPC)', 'neg', true, 's', jsonb_build_array(
       'select public.coach_meet_url()'));
+
+    -- ================= PAGOS Y ESTADO (0032) =================
+    -- prep común: cuota mensual que renueva el 31 de enero, sin pagos previos
+    cuota := jsonb_build_array(
+      format($q$delete from payments where client_id = %L$q$, cl),
+      format($q$insert into client_billing (client_id, amount, period, starts_on, next_due, note) values (%L, 59.90, 'mensual', '2026-01-31', '2026-01-31', %L)
+         on conflict (client_id) do update set amount = 59.90, period = 'mensual', starts_on = '2026-01-31', next_due = '2026-01-31', note = excluded.note$q$, cl, M));
+    pago := format($q$insert into payments (client_id, paid_on, amount, method, covers_from, covers_to, note)
+      values (%L, '2026-02-01', 59.90, 'bizum', '2026-01-31', '2026-02-27', %L)$q$, cl, M);
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Pagos: guardar la cuota y corregir la próxima renovación', 's', jsonb_build_array(
+      format($q$insert into client_billing (client_id, amount, period, starts_on, next_due, method, note) values (%L, 149.95, 'trimestral', '2026-01-31', '2026-01-31', 'transferencia', %L)
+         on conflict (client_id) do update set amount = excluded.amount, period = excluded.period, starts_on = excluded.starts_on,
+           next_due = excluded.next_due, method = excluded.method, note = excluded.note$q$, cl, M),
+      format($q$update client_billing set next_due = '2026-05-02' where client_id = %L$q$, cl),
+      format($q$select 1 from client_billing where client_id = %L and amount = 149.95 and next_due = '2026-05-02'$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Pagos: registrar, editar y borrar mueven la próxima renovación',
+      'prep', cuota,
+      's', jsonb_build_array(
+        pago,
+        format($q$do $d$ begin
+             if (select next_due from client_billing where client_id = %L) <> '2026-02-28' then raise exception 'Registrar no mueve la renovación'; end if;
+           end $d$ $q$, cl),
+        format($q$update payments set covers_to = '2026-03-30' where client_id = %L and note = %L$q$, cl, M),
+        format($q$do $d$ begin
+             if (select next_due from client_billing where client_id = %L) <> '2026-03-31' then raise exception 'Editar no mueve la renovación'; end if;
+           end $d$ $q$, cl),
+        format($q$delete from payments where client_id = %L and note = %L$q$, cl, M),
+        format($q$select 1 from client_billing where client_id = %L and next_due = '2026-01-31'$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Pagos: un pago antiguo no retrasa la renovación ni editar la nota pisa la corregida a mano',
+      'prep', cuota || jsonb_build_array(pago, format($q$update client_billing set next_due = '2026-02-10' where client_id = %L$q$, cl)),
+      's', jsonb_build_array(
+        format($q$update payments set amount = 60 where client_id = %L and note = %L$q$, cl, M),
+        format($q$insert into payments (client_id, paid_on, amount, covers_from, covers_to, note) values (%L, '2025-12-01', 50, '2025-12-01', '2025-12-31', %L)$q$, cl, M),
+        format($q$select 1 from client_billing where client_id = %L and next_due = '2026-02-10'$q$, cl)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Estado: pausar, corregir y borrar un cambio', 's', jsonb_build_array(
+      format($q$insert into client_status_log (client_id, status, changed_on, reason) values (%L, 'pausada', %L, %L)$q$, cl, hoy, M),
+      format($q$update client_status_log set status = 'finalizada' where client_id = %L and reason = %L$q$, cl, M),
+      format($q$delete from client_status_log where client_id = %L and reason = %L$q$, cl, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Pagos: NO acepta importes negativos', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into payments (client_id, paid_on, amount, note) values (%L, %L, -5, %L)$q$, cl, hoy, M)));
+
+    t := t || jsonb_build_object('q', 'coach', 'u', co, 'p', 'Pagos: la coach NO apunta pagos a quien no es su clienta', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into payments (client_id, paid_on, amount, note) values (%L, %L, 5, %L)$q$, co, hoy, M)));
+
+    -- la clienta y anon: ni leer ni escribir en ninguna de las tres
+    foreach tb in array array['client_billing', 'payments', 'client_status_log'] loop
+      t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', format('Pagos: la clienta NO lee %s', tb), 'neg', true,
+        'prep', cuota || jsonb_build_array(pago), 's', jsonb_build_array(format('select 1 from %I', tb)));
+      t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', format('Pagos: la clienta NO cambia %s', tb), 'neg', true,
+        'prep', cuota || jsonb_build_array(pago), 's', jsonb_build_array(format('update %I set client_id = client_id', tb)));
+      t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', format('Pagos: la clienta NO borra en %s', tb), 'neg', true,
+        'prep', cuota || jsonb_build_array(pago), 's', jsonb_build_array(format('delete from %I where client_id = %L', tb, cl)));
+      t := t || jsonb_build_object('q', 'anon', 'rol', 'anon', 'p', format('Pagos: sin sesión NO se lee %s', tb), 'neg', true,
+        'prep', cuota || jsonb_build_array(pago), 's', jsonb_build_array(format('select 1 from %I', tb)));
+    end loop;
+
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Pagos: la clienta NO se apunta un pago', 'neg', true, 's', jsonb_build_array(pago));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Pagos: la clienta NO se crea una cuota', 'neg', true,
+      'prep', jsonb_build_array(format($q$delete from client_billing where client_id = %L$q$, cl)),
+      's', jsonb_build_array(
+        format($q$insert into client_billing (client_id, amount, starts_on, note) values (%L, 1, %L, %L)$q$, cl, hoy, M)));
+    t := t || jsonb_build_object('q', 'clienta', 'u', cl, 'p', 'Estado: la clienta NO cambia su estado', 'neg', true, 's', jsonb_build_array(
+      format($q$insert into client_status_log (client_id, status, changed_on, reason) values (%L, 'activa', %L, %L)$q$, cl, hoy, M)));
   end if;
 
   -- ================= EJECUCIÓN (cada prueba se deshace) =================
@@ -944,6 +1014,9 @@ begin
        + (select count(*) from push_subscriptions where position(M in endpoint) > 0)
        + (select count(*) from foods where name like M || '%')
        + (select count(*) from shopping_checks where item_key like M || '%')
+       + (select count(*) from client_billing where note = M)
+       + (select count(*) from payments where note = M)
+       + (select count(*) from client_status_log where reason = M)
     into restos;
   insert into diag (quien, prueba, resultado, mensaje)
   values ('-', 'Limpieza: filas con la marca __diag__', case when restos = 0 then 'OK' else 'FALLA' end,
