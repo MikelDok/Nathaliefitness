@@ -65,6 +65,7 @@ function makeStore() {
     getSubscriptions: async (uid) => st.subs.filter((s) => s.user_id === uid)
       .map(({ endpoint, p256dh, auth }) => ({ endpoint, p256dh, auth })),
     deleteSubscription: async (ep) => { st.subs = st.subs.filter((s) => s.endpoint !== ep); },
+    isMuted: async (uid, kind) => st.muted?.includes(`${uid}:${kind}`) ?? false,
     touchSubscriptions: async (eps) => { st.subs.forEach((s) => { if (eps.includes(s.endpoint)) s.last_used_at = "ahora"; }); },
   };
   const msg = (client_id, sender_id, read = false) => {
@@ -166,6 +167,10 @@ console.error = (...a) => errores.push(a.join(" "));
     { sent: 0, removed: 0, failed: 0, skipped: "ya leído" });
   check("destinataria sin dispositivos", await S.notifyMessage(store, send, msg(CLIENT, COACH)),
     { sent: 0, removed: 0, failed: 0 });
+  st.muted = [`${CLIENT}:chat`];
+  check("mensajes desactivados en Perfil", await S.notifyMessage(store, send, msg(CLIENT, COACH)),
+    { sent: 0, removed: 0, failed: 0, skipped: "desactivado" });
+  st.muted = [];
   st.profiles.get(COACH).full_name = null;
   addSub(st, CLIENT, "https://push.example.invalid/cl");
   recibidos.length = 0;

@@ -1,4 +1,5 @@
-// Envío de avisos push del chat. SOLO servidor (rutas /api/push/*).
+// Envío de avisos push: piezas comunes y chat. SOLO servidor (rutas
+// /api/push/*). Los avisos automáticos están en src/lib/pushEvents.ts.
 // Sin imports "@/": scripts/probar-push.mjs lo transpila y lo prueba solo,
 // con un almacén falso y un servicio push local (sin datos reales).
 //
@@ -32,6 +33,8 @@ export type PushStore = {
   getSubscriptions(userId: string): Promise<PushSub[]>;
   deleteSubscription(endpoint: string): Promise<void>;
   touchSubscriptions(endpoints: string[]): Promise<void>;
+  /** ¿ha desactivado ese tipo de aviso? (push_muted, 0034) */
+  isMuted(userId: string, kind: string): Promise<boolean>;
 };
 
 /** Envía un aviso cifrado a un dispositivo (web-push.sendNotification). */
@@ -40,7 +43,7 @@ export type Sender = (sub: PushSub, payload: string) => Promise<unknown>;
 /** Etiqueta del aviso de una conversación. Igual que chatTag de src/lib/chat.ts (Chat la usa para cerrarlo al leer). */
 export const chatTag = (clientId: string) => `chat-${clientId}`;
 
-const firstName = (full: string | null | undefined) => (full || "").trim().split(/\s+/)[0] || "";
+export const firstName = (full: string | null | undefined) => (full || "").trim().split(/\s+/)[0] || "";
 
 /** "Nathalie te ha escrito" + "3 mensajes nuevos". */
 export function chatPayload(o: {
@@ -62,7 +65,7 @@ export function chatPayload(o: {
 export function testPayload(): PushPayload {
   return {
     title: "Avisos activados",
-    body: "Así te llegarán los mensajes nuevos.",
+    body: "Así te llegarán los avisos.",
     tag: "prueba",
     url: "/",
   };
@@ -122,6 +125,8 @@ export async function notifyMessage(store: PushStore, send: Sender, messageId: s
   }
   if (!recipient) return { ...none, skipped: "sin destinataria" };
 
+  if (await store.isMuted(recipient, "chat")) return { ...none, skipped: "desactivado" };
+
   const unread = await store.countUnread(m.client_id, recipient);
   if (unread === 0) return { ...none, skipped: "ya leído" }; // lo ha leído con el chat abierto
 
@@ -158,6 +163,11 @@ export function supabaseStore(sb: SupabaseClient): PushStore {
     },
     async touchSubscriptions(endpoints) {
       await sb.from("push_subscriptions").update({ last_used_at: new Date().toISOString() }).in("endpoint", endpoints);
+    },
+    async isMuted(userId, kind) {
+      // si no se puede leer (p. ej. sin la 0034), el aviso sale
+      const { data } = await sb.from("push_muted").select("kind").eq("user_id", userId).eq("kind", kind).maybeSingle();
+      return !!data;
     },
   };
 }

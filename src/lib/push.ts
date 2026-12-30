@@ -1,6 +1,6 @@
 "use client";
 
-// Avisos push del chat en ESTE dispositivo: suscribirse, darse de baja,
+// Avisos push en ESTE dispositivo: suscribirse, darse de baja,
 // aviso de prueba y estado. Lo usan Inicio, Perfil y el panel de la coach
 // (components/Push.tsx). El envío está en el servidor (src/lib/pushServer.ts).
 //
@@ -135,7 +135,7 @@ async function sendTest(): Promise<number> {
   if (!requireAuth) {
     const reg = await registration();
     await reg.showNotification("Avisos activados", {
-      body: "Así te llegarán los mensajes nuevos.", tag: "prueba", icon: "/icon-192.png", data: { url: "/" },
+      body: "Así te llegarán los avisos.", tag: "prueba", icon: "/icon-192.png", data: { url: "/" },
     });
     return 1;
   }
