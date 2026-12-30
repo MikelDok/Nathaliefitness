@@ -5,11 +5,13 @@ import Link from "next/link";
 import { CalendarDays, Check, ChevronRight, ClipboardCheck, MessageCircle, Scale } from "lucide-react";
 import Ring from "@/components/Ring";
 import MuscleDay from "@/components/MuscleDay";
+import UserAvatar from "@/components/UserAvatar";
 import WaterCard from "@/components/WaterCard";
 import { InstallCard } from "@/components/Install";
 import { PushCard } from "@/components/Push";
 import { ReviewCard } from "@/components/Review";
 import { loadReviews, statusOf, type ReviewStatus } from "@/lib/reviews";
+import { useAvatars, type WithAvatar } from "@/lib/avatars";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { localDay, localMonday } from "@/lib/dates";
@@ -38,6 +40,7 @@ type Habit = { id: string; title: string; done: boolean };
 /** Datos que pinta Inicio; los rellena la demo o Supabase. */
 type Today = {
   name: string;
+  avatar: string | null;
   ringDone: number;
   ringTotal: number;
   /** Línea principal de la sesión: "Semana 2 · Día 3", "Descanso" o el título del programa. */
@@ -59,6 +62,8 @@ type Today = {
 
 export default function Inicio() {
   const [habits, setHabits] = useState<Habit[]>(requireAuth ? [] : demo.habits.map((h) => ({ ...h })));
+  const [me, setMe] = useState<WithAvatar | null>(null); // para la foto de perfil
+  const avatars = useAvatars([me]);
   const [fullName, setFullName] = useState(requireAuth ? "" : demo.client.name);
   const [programTitle, setProgramTitle] = useState<string | null>(null);
   const [logsToday, setLogsToday] = useState(0);
@@ -100,12 +105,13 @@ export default function Inicio() {
           .eq("status", "confirmada").gte("starts_at", new Date().toISOString())
           .order("starts_at").limit(1).maybeSingle(),
         pendingTotal(sb, uid, false),
-        sb.from("profiles").select("full_name").eq("id", uid).maybeSingle(),
+        sb.from("profiles").select("id,full_name,avatar_url").eq("id", uid).maybeSingle(),
         loadReviews(sb, uid), // su propia fila (null si falta la 0023: sin aviso)
       ]);
       setReview(reviews?.[0] ? statusOf(reviews[0]) : null);
       const doneSet = new Set((hl || []).map((x) => x.habit_id));
       setHabits(((hb || []) as { id: string; title: string }[]).map((h) => ({ ...h, done: doneSet.has(h.id) })));
+      setMe(prof);
       setFullName(prof?.full_name || u.user?.email?.split("@")[0] || "");
       setProgramTitle(prog?.title ?? null);
       setLogsToday(logs || 0);
@@ -157,6 +163,7 @@ export default function Inicio() {
         onToggle={toggleHabit}
         data={{
           name: firstName(fullName),
+          avatar: null,
           ringDone: t.exercisesDone + habitsDone,
           ringTotal: t.exercisesTotal + habits.length,
           session,
@@ -187,6 +194,7 @@ export default function Inicio() {
       onToggle={toggleHabit}
       data={{
         name: firstName(fullName),
+        avatar: (me && avatars[me.id]) ?? null,
         ringDone: dayDone,
         ringTotal: dayTotal,
         session: !programTitle
@@ -220,9 +228,8 @@ function TodayView({ data: d, onToggle }: { data: Today; onToggle: (h: Habit) =>
           <h1 className="mt-2 truncate text-[40px]">Hola{d.name ? `, ${d.name}` : ""}</h1>
           <p className="mt-2 min-h-[1lh] text-sm text-muted">{now ? quoteOfDay(now) : ""}</p>
         </div>
-        <Link href="/perfil" aria-label="Tu perfil"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-raised font-display text-lg font-bold uppercase">
-          {d.name.charAt(0) || "·"}
+        <Link href="/perfil" aria-label="Tu perfil" className="shrink-0 rounded-full">
+          <UserAvatar name={d.name} url={d.avatar} size={44} />
         </Link>
       </header>
 

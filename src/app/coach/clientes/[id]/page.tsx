@@ -6,7 +6,9 @@ import {
   Archive, ArchiveRestore, CalendarDays, ChevronLeft, Droplet, FileSpreadsheet, MessageCircle,
   NotebookPen, Pencil, Printer,
 } from "lucide-react";
-import { Avatar, ICON } from "@/components/ui";
+import { ICON } from "@/components/ui";
+import UserAvatar from "@/components/UserAvatar";
+import { useAvatars } from "@/lib/avatars";
 import { useConfirm } from "@/lib/useConfirm";
 import DeleteButton from "@/components/DeleteButton";
 import ClientNotes, { AllergyNotice, type NotesRow } from "@/components/ClientNotes";
@@ -24,6 +26,7 @@ import { seriesOf, fmtNum, fmtDelta, type LoadLog } from "@/lib/progress";
 
 type Profile = {
   id: string; full_name: string; created_at: string; goals: string | null; water_goal_ml: number | null;
+  avatar_url: string | null;
 };
 type CheckIn = {
   id: string; week_start: string;
@@ -43,6 +46,7 @@ type Log = {
 export default function FichaCliente({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const avatars = useAvatars([profile]);
   const [checkins, setCheckins] = useState<CheckIn[]>([]);
   const [logs, setLogs] = useState<Log[]>([]);
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
@@ -71,7 +75,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
     if (!sb) { setLoading(false); return; }
     const [{ data: p }, { data: ci }, { data: lg }, { data: ms }, { data: ph },
            { count: unread }, { count: pending }, { data: nt, error: ntError }, { data: allLogs }] = await Promise.all([
-      sb.from("profiles").select("id,full_name,created_at,goals,water_goal_ml").eq("id", id).maybeSingle(),
+      sb.from("profiles").select("id,full_name,created_at,goals,water_goal_ml,avatar_url").eq("id", id).maybeSingle(),
       sb.from("check_ins").select("*").eq("client_id", id).order("week_start", { ascending: false }),
       sb.from("exercise_logs")
         .select("id,performed_at,note,sets,program_exercises(exercises(name))")
@@ -255,7 +259,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
           className="mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-muted">
           <ChevronLeft {...ICON} />
         </Link>
-        <Avatar name={profile.full_name} size={56} />
+        <UserAvatar name={profile.full_name} url={avatars[id]} size={56} />
         <div className="min-w-0 flex-1">
           <h1 className="text-[32px]">{profile.full_name}</h1>
           <p className="mt-2 text-sm text-muted">

@@ -8,13 +8,15 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { Camera, MessageCircle, Video } from "lucide-react";
-import { Avatar, EmptyState, PageHeader } from "@/components/ui";
+import { EmptyState, PageHeader } from "@/components/ui";
+import UserAvatar from "@/components/UserAvatar";
+import { useAvatars } from "@/lib/avatars";
 import { getSupabase } from "@/lib/supabase";
 import {
   MESSAGE_SELECT, inboxTime, messagePreview, unreadByThread, type ChatMessage,
 } from "@/lib/chat";
 
-type Client = { id: string; full_name: string };
+type Client = { id: string; full_name: string; avatar_url: string | null };
 type Thread = { client: Client; last: ChatMessage | null; unread: number };
 
 /** Mensajes recientes que se leen de una vez; las clientas que no salgan ahí se consultan aparte. */
@@ -22,6 +24,7 @@ const RECENT = 300;
 
 export default function Bandeja() {
   const [threads, setThreads] = useState<Thread[]>([]);
+  const avatars = useAvatars(threads.map((t) => t.client));
   const [me, setMe] = useState("");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
@@ -37,7 +40,7 @@ export default function Bandeja() {
     setMe(uid);
 
     const [{ data: cl, error: e1 }, { data: recent, error: e2 }, unread] = await Promise.all([
-      sb.from("profiles").select("id, full_name").eq("coach_id", uid).eq("role", "client").order("full_name"),
+      sb.from("profiles").select("id, full_name, avatar_url").eq("coach_id", uid).eq("role", "client").order("full_name"),
       sb.from("messages").select(MESSAGE_SELECT).order("created_at", { ascending: false }).limit(RECENT),
       unreadByThread(sb, uid),
     ]);
@@ -122,7 +125,7 @@ export default function Bandeja() {
               <li key={client.id}>
                 <Link href={`/coach/clientes/${client.id}/chat`} aria-label={label}
                   className="flex items-center gap-3 py-3">
-                  <Avatar name={client.full_name} size={44} />
+                  <UserAvatar name={client.full_name} url={avatars[client.id]} size={44} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className={`truncate ${unread > 0 ? "font-bold" : "font-medium"}`}>{client.full_name}</p>

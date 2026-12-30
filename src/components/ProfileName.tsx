@@ -5,9 +5,8 @@ import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { demo } from "@/lib/demo-data";
 
-/** Devuelve el nombre real del usuario con sesión; en demo, el nombre de ejemplo.
- *  `initial` devuelve solo la inicial (avatar). */
-export default function ProfileName({ initial = false }: { initial?: boolean }) {
+/** Devuelve el nombre real del usuario con sesión; en demo, el nombre de ejemplo. */
+export default function ProfileName() {
   const [name, setName] = useState(requireAuth ? "" : demo.client.name);
 
   useEffect(() => {
@@ -26,5 +25,5 @@ export default function ProfileName({ initial = false }: { initial?: boolean }) 
     });
   }, []);
 
-  return <>{initial ? name.trim().charAt(0) : name}</>;
+  return <>{name}</>;
 }

@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, Bell, CalendarDays, ChevronRight, ClipboardCheck, MessageCircle, Users } from "lucide-react";
-import { Avatar, EmptyState, ICON, PageHeader } from "@/components/ui";
+import { EmptyState, ICON, PageHeader } from "@/components/ui";
+import UserAvatar from "@/components/UserAvatar";
 import ReviewsPending from "@/components/ReviewsPending";
 import { PushCard, PushSettings } from "@/components/Push";
+import { useAvatars } from "@/lib/avatars";
 import { getSupabase } from "@/lib/supabase";
 import { parseLocalDay } from "@/lib/dates";
 import { unreadByThread } from "@/lib/chat";
@@ -13,7 +15,7 @@ import {
   APPOINTMENT_SELECT, pendingByThread, formatWhen, type Appointment,
 } from "@/lib/agenda";
 
-type Client = { id: string; full_name: string; created_at: string };
+type Client = { id: string; full_name: string; created_at: string; avatar_url: string | null };
 type CheckIn = { id: string; client_id: string; week_start: string };
 type Activity = { last: string | null; days: number | null }; // days desde la última actividad
 
@@ -25,6 +27,7 @@ function daysSince(dateStr: string): number {
 export default function CoachDashboard() {
   const [loading, setLoading] = useState(true);
   const [clients, setClients] = useState<Client[]>([]);
+  const avatars = useAvatars(clients);
   const [checkins, setCheckins] = useState<CheckIn[]>([]);
   const [activity, setActivity] = useState<Record<string, Activity>>({});
   const [err, setErr] = useState<string | null>(null);
@@ -42,7 +45,7 @@ export default function CoachDashboard() {
       if (!uid) { setLoading(false); return; }
 
       const [{ data: cl, error: e1 }, { data: ci, error: e2 }] = await Promise.all([
-        sb.from("profiles").select("id, full_name, created_at")
+        sb.from("profiles").select("id, full_name, created_at, avatar_url")
           .eq("coach_id", uid).eq("role", "client")
           .order("created_at", { ascending: false }),
         sb.from("check_ins").select("id, client_id, week_start")
@@ -183,7 +186,7 @@ export default function CoachDashboard() {
                 return (
                   <li key={c.id}>
                     <Link href={`/coach/clientes/${c.id}`} className="flex items-center gap-3 py-3">
-                      <Avatar name={c.full_name} />
+                      <UserAvatar name={c.full_name} url={avatars[c.id]} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{c.full_name}</span>
                         <span className={`mt-0.5 flex items-center gap-1.5 text-xs ${lab.tone === "risk" ? "text-danger" : "text-muted"}`}>

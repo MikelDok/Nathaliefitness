@@ -19,6 +19,7 @@ const sections: { title: string; body: React.ReactNode }[] = [
     body: (
       <ul className="list-disc space-y-1 pl-5">
         <li><strong>Tu cuenta:</strong> el correo con el que entras.</li>
+        <li><strong>Foto de perfil</strong>, si la subes: la ve tu entrenadora. Puedes quitarla cuando quieras.</li>
         <li><strong>Entrenamiento:</strong> tus programas y lo que registras en cada sesión.</li>
         <li><strong>Medidas y peso.</strong></li>
         <li>

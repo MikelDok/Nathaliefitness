@@ -3,6 +3,7 @@ import {
   CalendarDays, ChevronRight, ClipboardCheck, HelpCircle, Lightbulb, MessageCircle,
   Palette, Salad, Shield, Sparkles, type LucideIcon,
 } from "lucide-react";
+import AvatarEditor from "@/components/AvatarEditor";
 import ProfileName from "@/components/ProfileName";
 import LogoutButton from "@/components/LogoutButton";
 import ChangePassword from "@/components/ChangePassword";
@@ -33,17 +34,15 @@ function RowLink({ href, Icon, children }: { href: string; Icon: LucideIcon; chi
 export default function Perfil() {
   return (
     <main className="space-y-7">
-      <header className="flex items-start justify-between gap-4">
+      <header>
         <div className="min-w-0">
           <p className="eyebrow">Perfil</p>
           <h1 className="mt-2 text-[32px]"><ProfileName /></h1>
           <p className="mt-2 text-sm text-muted">{demo.client.coach}</p>
         </div>
-        <span aria-hidden
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-raised font-display text-lg font-bold uppercase">
-          <ProfileName initial />
-        </span>
       </header>
+
+      <AvatarEditor />
 
       {!requireAuth && (
         <p className="rounded-xl bg-accent/15 p-3 text-xs">
