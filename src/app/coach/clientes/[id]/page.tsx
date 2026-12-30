@@ -14,6 +14,7 @@ import DeleteButton from "@/components/DeleteButton";
 import ClientNotes, { AllergyNotice, type NotesRow } from "@/components/ClientNotes";
 import ClientNutrition from "@/components/ClientNutrition";
 import ClientStatus from "@/components/ClientStatus";
+import BirthDate from "@/components/BirthDate";
 import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
@@ -304,6 +305,8 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
 
       {/* ---------- Revisiones periódicas: frecuencia, última y próxima ---------- */}
       <ClientReview clientId={id} />
+
+      <BirthDate clientId={id} />
 
       <section className="space-y-4">
         <p className="eyebrow border-b border-line pb-2">Progreso</p>

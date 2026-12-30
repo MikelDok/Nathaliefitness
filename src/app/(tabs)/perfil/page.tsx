@@ -4,6 +4,7 @@ import {
   Palette, Salad, Shield, Sparkles, type LucideIcon,
 } from "lucide-react";
 import AvatarEditor from "@/components/AvatarEditor";
+import BirthDate from "@/components/BirthDate";
 import ProfileName from "@/components/ProfileName";
 import LogoutButton from "@/components/LogoutButton";
 import ChangePassword from "@/components/ChangePassword";
@@ -57,6 +58,7 @@ export default function Perfil() {
         <li><RowLink href="/checkin" Icon={ClipboardCheck}>Check-in semanal</RowLink></li>
         {requireAuth && <li><ChangePassword /></li>}
         <li><GoalsEditor /></li>
+        <li><BirthDate /></li>
         <li className="flex items-center gap-3 py-3 text-sm">
           <Palette {...ICON} className="shrink-0 text-muted" />
           <span className="flex-1">Tema</span>
