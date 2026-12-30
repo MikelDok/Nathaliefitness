@@ -20,19 +20,23 @@ const FIELDS: { key: NoteKey; label: string; placeholder: string; rows: number }
 ];
 
 /** Aviso visible de alergias (ficha y editor de su plan). Sin texto, nada. */
-export function AllergyNotice({ text }: { text: string | null | undefined }) {
-  if (!text?.trim()) return null;
+export function AllergyNotice({ text, fromClient }: { text: string | null | undefined; /** las del cuestionario */ fromClient?: string | null }) {
+  const mine = text?.trim(), hers = fromClient?.trim();
+  if (!mine && !hers) return null;
   return (
     <p className="flex items-start gap-2 rounded-xl bg-danger/15 p-3 text-sm text-danger">
       <AlertTriangle size={18} strokeWidth={2} aria-hidden className="mt-px shrink-0" />
-      <span className="min-w-0 whitespace-pre-line break-words"><strong>Alergias:</strong> {text.trim()}</span>
+      <span className="min-w-0 whitespace-pre-line break-words">
+        {mine && <span className="block"><strong>Alergias:</strong> {mine}</span>}
+        {hers && <span className="block"><strong>Alergias según la clienta:</strong> {hers}</span>}
+      </span>
     </p>
   );
 }
 
 /** `saved`: lo que hay en la base; null si no se pudo leer (entonces no se deja escribir encima). */
-export default function ClientNotes({ clientId, saved, onSaved }: {
-  clientId: string; saved: NotesRow | null; onSaved: (changed: NotesRow) => void;
+export default function ClientNotes({ clientId, saved, fromClient, onSaved }: {
+  clientId: string; saved: NotesRow | null; /** lo que puso ella en el cuestionario (0035) */ fromClient?: NotesRow | null; onSaved: (changed: NotesRow) => void;
 }) {
   const [draft, setDraft] = useState<NotesRow>({});
   const [msg, setMsg] = useState<{ key: NoteKey; ok: boolean } | null>(null);
@@ -74,6 +78,12 @@ export default function ClientNotes({ clientId, saved, onSaved }: {
               onChange={(e) => { setDraft((d) => ({ ...d, [f.key]: e.target.value })); setMsg(null); }}
               onBlur={() => save(f.key)}
               className="field mt-1" />
+            {fromClient?.[f.key]?.trim() && (
+              <p className="mt-1.5 whitespace-pre-line break-words border-l-2 border-accent pl-3 text-sm">
+                <span className="block text-xs text-muted">Según la clienta</span>
+                {fromClient[f.key]!.trim()}
+              </p>
+            )}
           </div>
         ))}
       </div>

@@ -15,6 +15,7 @@ import ClientNotes, { AllergyNotice, type NotesRow } from "@/components/ClientNo
 import ClientNutrition from "@/components/ClientNutrition";
 import ClientStatus from "@/components/ClientStatus";
 import BirthDate from "@/components/BirthDate";
+import ClientNeeds from "@/components/ClientNeeds";
 import ClientReview from "@/components/ClientReview";
 import { getSupabase } from "@/lib/supabase";
 import { deleteRow } from "@/lib/deleteRow";
@@ -71,6 +72,13 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
   const [loadLogs, setLoadLogs] = useState<LoadLog[]>([]);
   // notas privadas de la coach (tabla client_notes, la clienta no tiene acceso)
   const [notes, setNotes] = useState<NotesRow | null>(null);
+
+  // lo que ella puso en el cuestionario (0035); aparte, para que la ficha funcione sin la migración
+  const [intake, setIntake] = useState<NotesRow | null>(null);
+  useEffect(() => {
+    void getSupabase()?.from("nutrition_intake").select("allergies,disliked_foods,wanted_foods,exercise_prefs")
+      .eq("client_id", id).maybeSingle().then(({ data }) => setIntake(data));
+  }, [id]);
 
   async function load() {
     const sb = getSupabase();
@@ -271,7 +279,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
         </div>
       </header>
 
-      <AllergyNotice text={notes?.allergies} />
+      <AllergyNotice text={notes?.allergies} fromClient={intake?.allergies} />
 
       {/* ---------- Accesos ---------- */}
       <nav className="flex flex-wrap gap-1" aria-label="Accesos de la clienta">
@@ -307,6 +315,8 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
       <ClientReview clientId={id} />
 
       <BirthDate clientId={id} />
+
+      <ClientNeeds clientId={id} />
 
       <section className="space-y-4">
         <p className="eyebrow border-b border-line pb-2">Progreso</p>
@@ -499,7 +509,7 @@ export default function FichaCliente({ params }: { params: Promise<{ id: string 
         </section>
 
         {/* ---------- Notas privadas, por apartados ---------- */}
-        <ClientNotes clientId={id} saved={notes} onSaved={(c) => setNotes((n) => ({ ...n, ...c }))} />
+        <ClientNotes clientId={id} saved={notes} fromClient={intake} onSaved={(c) => setNotes((n) => ({ ...n, ...c }))} />
 
         {/* ---------- Check-ins ---------- */}
         <section>
