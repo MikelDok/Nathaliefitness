@@ -131,9 +131,10 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   (categorías de la lista de la compra), `node scripts/probar-revisiones.mjs`
   (fechas de las revisiones), `node scripts/probar-push.mjs` (envío de
   avisos push, sin red ni datos reales), `node scripts/probar-alimentos.mjs`
-  (macros por gramos y productos de Open Food Facts) y
+  (macros por gramos y productos de Open Food Facts),
   `node scripts/probar-dieta.mjs` (ingredientes con alimentos, totales,
-  raciones y suma en la lista de la compra).
+  raciones, suma en la lista de la compra y clave de las casillas) y
+  `node scripts/probar-meet.mjs` (enlaces de Meet y cuándo sale el botón).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -306,7 +307,28 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
 - Notas privadas de la coach: tabla `client_notes` (solo policy de coach), no
   columna en `profiles`: los permisos de columna son por rol de Postgres y
   coach y clienta comparten `authenticated`, así que una columna en su propia
-  fila sería legible por la clienta.
+  fila sería legible por la clienta. Por apartados desde la 0031
+  (`components/ClientNotes.tsx`): `allergies`, `disliked_foods`,
+  `wanted_foods`, `exercise_prefs` y la nota libre de siempre (`body`), cada
+  uno se guarda solo al salir del campo. `AllergyNotice` ("Alergias: …") sale
+  arriba de la ficha y en el editor de su plan; si no se pueden leer, el
+  editor lo dice. Son texto libre: cruzarlas con los ingredientes está
+  pendiente. Se leen con `select("*")` para que la ficha funcione sin la 0031.
+- **Foto de perfil** (0031, `src/lib/avatars.ts`): bucket **privado**
+  `avatars` (2 MB, JPG/PNG/WebP), un archivo por clienta en
+  `{su id}/avatar.ext` (la policy no admite otro nombre).
+  `profiles.avatar_url` guarda **la ruta, no una URL**: se firma con
+  `useAvatars(filas)` y se pinta con `UserAvatar` (sin foto o si falla, la
+  inicial). La clienta la sube, cambia o quita en Perfil (`AvatarEditor`, a
+  512 px); la coach solo la ve (Resumen, ficha, bandeja y chat).
+- **Google Meet** (0031, `src/lib/meet.ts`, `components/Meet.tsx`): enlace
+  fijo de la coach en `profiles.meet_url` (Resumen → Videollamadas; se cambia
+  solo con la RPC `set_meet_url` y se lee con `coach_meet_url()`, porque la
+  clienta no lee la fila de su coach) y uno opcional por cita en
+  `appointments.meet_url`, que gana al fijo y que solo cambia la coach
+  (trigger `appointments_guard_meet_url`). "Unirse a la videollamada" sale
+  solo en citas de tipo videollamada, confirmadas y con enlace, desde 15 min
+  antes hasta el final. Una cita en curso sigue en la lista de próximas.
 - **Revisiones periódicas** (0023, lógica en `src/lib/reviews.ts`):
   pesaje, medidas y fotos cada `profiles.review_every_days` días (7, 14,
   21 o 28; 14 por defecto). Reglas:
@@ -388,7 +410,8 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   que tienen algo, alfabético dentro. `categorizeItem(nombre)` y
   `groupByCategory` en `src/lib/shopping.ts`; lo usan las dos pantallas,
   la hoja impresa y el texto de WhatsApp (cabeceras `*Categoría*`). La
-  clienta agrupa lo pendiente; lo comprado sigue en una lista aparte.
+  clienta ve cada producto en su categoría, con lo marcado tachado al
+  final, "x de y" por categoría y "Desmarcar todo" (doble toque).
   Los alimentos de la base se suman por `food_id`.
   **Si algo cae en "Otros", añade la palabra en `CATEGORY_KEYWORDS`**
   (mismo archivo), en la categoría que toque: da igual tildes, mayúsculas
@@ -401,6 +424,16 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   Despensa (`PRESERVED`: "atún en lata"). Tras tocar el diccionario:
   `node scripts/probar-categorias.mjs` (casos esperados, incluidos los
   falsos positivos; añade ahí el caso nuevo).
+- **Casillas de la lista de la compra** (0031, `src/lib/shoppingChecks.ts`):
+  `shopping_checks` guarda una fila por producto **marcado** (clienta, plan,
+  semana, `item_key`); desmarcar la borra. `item_key` sale de `itemKey`
+  (`src/lib/shopping.ts`): nombre normalizado + unidad, sin cantidad. Si se
+  cambia cómo se calcula, se desmarca lo que tengan marcado. Los checks de
+  productos que ya no están se ignoran. No caducan: al repetir semana sigue
+  marcado hasta "Desmarcar todo" (borra toda la semana). Cada toque se ve al
+  momento y queda pendiente (en memoria) hasta que se confirma; se reintenta
+  al volver la conexión o a la app, que es también cuando se lee lo del otro
+  móvil (sin Realtime a propósito). La coach no las lee (sin policy).
 - Macros de nutrición en `numeric(6,1)` (0018) en `meals` y `meal_plans`.
   **La clienta no ve kcal ni macros** (decisión de Nathalie, para todas, sin
   opción por clienta): la pestaña Nutrición ni siquiera pide esas columnas.
@@ -702,17 +735,19 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0028 | Solo una entrenadora crea contenido: `is_coach()` en las policies de la coach de `leads`, `exercises`, `programs`, `program_exercises`, `meal_plans`, `meals` y `faqs`. **Pendiente de aplicar** |
 
-| 0029 | Reparar Storage: los 3 buckets (`progress-photos`, `chat-media`, `recipe-photos`), las 11 policies de `storage.objects` (0005, 0010, 0020) y `in_chat_thread` / `recipe_photo_in_use`. **APLICADA** a mano en producción (28/12/2026). **Si se vacía Storage, ejecutar la 0029** (los archivos no se recuperan) |
+| 0029 | Reparar Storage: los 3 buckets (`progress-photos`, `chat-media`, `recipe-photos`), las 11 policies de `storage.objects` (0005, 0010, 0020) y `in_chat_thread` / `recipe_photo_in_use`. **APLICADA** a mano en producción (28/12/2026). Después se le añadió el bucket `avatars` (0031): 4 buckets y 16 policies. **Si se vacía Storage, ejecutar la 0029** (los archivos no se recuperan) |
 
 | 0030 | Recetas nuevas: `recipes.servings` y **borrado de todas las recetas y categorías** (solo la primera vez que se ejecuta; no toca `meals`). **Pendiente de aplicar** |
 
-**La siguiente es `0031_…`.**
+| 0031 | Tanda 13: `shopping_checks`, apartados de `client_notes`, bucket privado `avatars` y Google Meet (`profiles.meet_url`, `appointments.meet_url`, RPC `set_meet_url` y `coach_meet_url`). No borra datos. **Pendiente de aplicar** |
+
+**La siguiente es `0032_…`.**
 
 **Diagnóstico de escrituras**: `supabase/diagnostico_escrituras.sql` (no es
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0030): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0031): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -831,6 +866,9 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
   las 2 con 14 días, sin permiso de update en la columna y las dos RPC
   creadas; diagnóstico todo OK, también las 4 pruebas negativas de
   "Revisiones:" (update directo de la clienta → 42501).
+
+- Tanda 13 (diciembre 2026): casillas de la compra, notas por apartados,
+  foto de perfil y Meet. Necesita la 0031; sin ella, lo de siempre funciona.
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
