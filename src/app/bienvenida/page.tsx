@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Dumbbell, MessageCircle, Salad, TrendingUp, type LucideIcon } from "lucide-react";
+import { InstallGuide } from "@/components/Install";
+import { PushDevice } from "@/components/Push";
 import { ICON, chip } from "@/components/ui";
+import { useInstall } from "@/lib/install";
 import { getSupabase } from "@/lib/supabase";
 import { requireAuth } from "@/lib/config";
 import { demo } from "@/lib/demo-data";
@@ -13,7 +16,7 @@ import {
   DEMO_WELCOME_KEY, WATER_OPTIONS, WELCOME_FEATURES, WELCOME_MESSAGE, WELCOME_PHOTO, WELCOME_SIGNATURE,
 } from "@/lib/welcome";
 
-const STEPS = 3;
+const STEPS = 4;
 const GOAL_MAX = 200;
 /** Desplazamiento mínimo del dedo para cambiar de pantalla. */
 const SWIPE = 50;
@@ -24,12 +27,13 @@ const ICONS: Record<(typeof WELCOME_FEATURES)[number]["key"], LucideIcon> = {
 const firstName = (full: string) => full.trim().split(/\s+/)[0] || "";
 
 /**
- * Bienvenida de la clienta: 3 pantallas a pantalla completa. Se muestra la
+ * Bienvenida de la clienta: 4 pantallas a pantalla completa. Se muestra la
  * primera vez (AuthGate la envía aquí si profiles.onboarded_at está vacío) y
  * desde Perfil con ?repaso=1 (entonces no marca nada y vuelve a Perfil).
  */
 export default function Bienvenida() {
   const router = useRouter();
+  const install = useInstall();
   const [ready, setReady] = useState(false);
   const [replay, setReplay] = useState(false);
   const [uid, setUid] = useState<string | null>(null);
@@ -147,7 +151,7 @@ export default function Bienvenida() {
           <ChevronLeft {...ICON} /> Atrás
         </button>
         <button onClick={() => void finish(false)} disabled={busy}
-          className="min-h-11 rounded-full px-3 text-sm text-muted">
+          className={`min-h-11 rounded-full px-3 text-sm text-muted ${last ? "invisible" : ""}`}>
           Saltar
         </button>
       </div>
@@ -227,6 +231,26 @@ export default function Bienvenida() {
                 </button>
               ))}
             </div>
+          </Panel>
+
+          {/* 4 · Instalar y activar los avisos */}
+          <Panel active={step === 3}>
+            <p className="eyebrow pt-4">Lo último</p>
+            <h1 ref={(el) => { titles.current[3] = el; }} tabIndex={-1}
+              className="mt-2 text-[32px] leading-none outline-none">
+              Activa los avisos
+            </h1>
+            <p className="mt-3 text-base leading-relaxed">
+              Así no se te pasa nada importante.
+            </p>
+            {install.ready && !install.installed && install.platform !== "desktop" && (
+              <div className="mt-6 space-y-3">
+                <p className="eyebrow">Primero, instala la app</p>
+                <InstallGuide install={install} />
+              </div>
+            )}
+            <div className="mt-6"><PushDevice /></div>
+            <p className="mt-4 text-xs text-muted">Puedes elegir qué avisos recibes, o hacerlo más tarde, en Perfil.</p>
             {err && <p role="alert" className="mt-4 text-sm text-danger">{err}</p>}
           </Panel>
         </div>
