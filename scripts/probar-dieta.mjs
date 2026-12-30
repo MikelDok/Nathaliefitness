@@ -53,6 +53,10 @@ check("alimentos distintos: aparte", lista([[toIngredient(arroz, 100), toIngredi
   ["100 g · Arroz blanco, cocido (media)", "50 g · Arroz blanco, crudo"]);
 check("con las comidas escritas a mano", lista([["- 200 g pechuga de pollo", "sal", "2 huevos", ""], [toIngredient(pollo, 150)], ["2 huevos"], null]),
   ["4 × · huevos", "350 g · pechuga de pollo", "sal"]);
+const claves = (...comidas) => aggregate(comidas.map((ingredients) => ({ ingredients })), 1).map((i) => i.key);
+check("clave de la casilla: no cambia con la cantidad", claves([toIngredient(pollo, 150)]), claves([toIngredient(pollo, 90)], [toIngredient(pollo, 10)]));
+check("clave de la casilla: ni con tildes, mayúsculas o espacios", claves(["100 g  Plátano  maduro"]), claves(["250 g platano maduro"]));
+check("clave de la casilla: distinta por unidad", claves(["2 huevos", "100 g huevos"]).length, 2);
 check("decimales", lista(Array(3).fill([toIngredient(pollo, 0.1)])), ["0,3 g · Pechuga de pollo"]);
 const original = [toIngredient(pollo, 100)];
 lista([original, original]);

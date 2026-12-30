@@ -6,7 +6,8 @@ import ts from "typescript";
 
 const src = readFileSync(new URL("../src/lib/shopping.ts", import.meta.url), "utf8")
   .replace(/import \{ isFood, type Ingredient \} from "@\/lib\/ingredientText";/, 'const isFood = (i) => typeof i === "object" && i !== null;')
-  .replace(/import \{ fmtNum \} from "@\/lib\/progress";/, "const fmtNum = (n) => String(n).replace('.', ',');");
+  .replace(/import \{ fmtNum \} from "@\/lib\/progress";/, "const fmtNum = (n) => String(n).replace('.', ',');")
+  .replace(/import \{ normalize \} from "@\/lib\/text";/, 'const normalize = (s) => s.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();');
 const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { categorizeItem, groupByCategory, aggregate, toPlainText } =
   await import("data:text/javascript;base64," + Buffer.from(js).toString("base64"));

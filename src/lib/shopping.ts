@@ -4,8 +4,17 @@
 
 import { isFood, type Ingredient } from "@/lib/ingredientText";
 import { fmtNum } from "@/lib/progress";
+import { normalize } from "@/lib/text";
 
 export type Item = { qty: number | null; unit: string; name: string; key: string };
+
+/**
+ * Clave estable de un producto: nombre sin tildes, mayúsculas ni espacios de
+ * más + unidad, sin la cantidad. Se guarda en shopping_checks (0031): si se
+ * cambia cómo se calcula, lo que las clientas tengan marcado se desmarca.
+ */
+export const itemKey = (name: string, unit: string) =>
+  `${normalize(name).replace(/["\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 280)}|${unit}`;
 
 /** Guiones o viñetas al principio de la línea ("- ", "• ", "* ", "– ", "— "). */
 const BULLET = /^[\s\-•*–—]+/;
@@ -20,10 +29,10 @@ export function parseLine(line: string): Item {
   if (m) {
     const name = m[3].trim();
     const unit = (m[2] || "x").toLowerCase();
-    return { qty: parseFloat(m[1].replace(",", ".")), unit, name, key: `${name.toLowerCase()}|${unit}` };
+    return { qty: parseFloat(m[1].replace(",", ".")), unit, name, key: itemKey(name, unit) };
   }
   const name = clean;
-  return { qty: null, unit: "", name, key: name.toLowerCase() };
+  return { qty: null, unit: "", name, key: itemKey(name, "") };
 }
 
 /**
@@ -41,7 +50,7 @@ export function aggregate(meals: { ingredients: Ingredient[] | null }[], persons
     .forEach((i) => {
       let it: Item;
       if (isFood(i)) {
-        const key = (i.food_id && foodKey.get(i.food_id)) || `${i.name.toLowerCase()}|${i.unit}`;
+        const key = (i.food_id && foodKey.get(i.food_id)) || itemKey(i.name, i.unit);
         if (i.food_id) foodKey.set(i.food_id, key);
         it = { qty: i.qty, unit: i.unit, name: i.name, key };
       } else it = parseLine(i);
