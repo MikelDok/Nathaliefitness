@@ -82,7 +82,7 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
     fuente de los h1).
   - Navegación del panel (`CoachHeader`): por debajo de md, rejilla de 3
     columnas (icono + etiqueta) sin deslizar; desde md, chips que
-    saltan de línea si no caben. 10 pestañas (la primera, Plantillas; las
+    saltan de línea si no caben. 11 pestañas (la primera, Plantillas; las
     últimas, Recetas y Alimentos); Mensajes lleva el contador de no leídos.
   - Panel: contenedor `max-w-5xl`; en escritorio, rejillas de 2 columnas
     (formulario en `.card` a un lado, lista plana al otro). Acciones de fila
@@ -134,7 +134,8 @@ en femenino a la clienta ("tu entrenadora", "estás lista"…).
   (macros por gramos y productos de Open Food Facts),
   `node scripts/probar-dieta.mjs` (ingredientes con alimentos, totales,
   raciones, suma en la lista de la compra y clave de las casillas) y
-  `node scripts/probar-meet.mjs` (enlaces de Meet y cuándo sale el botón).
+  `node scripts/probar-meet.mjs` (enlaces de Meet y cuándo sale el botón) y
+  `node scripts/probar-pagos.mjs` (renovaciones, vencimientos e ingresos).
 
 ## Arquitectura
 - Casi todas las páginas son **client components** (`"use client"`) que leen
@@ -170,11 +171,12 @@ src/app/
   ejercicio/[id]/        Detalle de ejercicio + registro de series
   coach/                 Entrenadora, con CoachGate
     page.tsx             Panel (lista de clientas)
-    clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /informe imprimible)
+    clientes/[id]/       Ficha de clienta (+ /chat, /agenda, /pagos, /informe imprimible)
     plantillas/          Todas las plantillas (entreno y nutrición): abrir, duplicar, cargar a una clienta
     programas/[id]  ejercicios/  nutricion/[id] (+ /compra imprimible)  recetas/
     alimentos/           Base de alimentos (historial, búsqueda, escáner)
     importar/            Subir un PDF o Word → plantillas (+ copia para una clienta)
+    pagos/               Cifras del mes, vencimientos e ingresos (0032)
     sugerencias/  faqs/  mensajes/
 src/components/          AuthGate, CoachGate, BottomNav, Chat, Appointments,
                          BarcodeScanner, PasswordForm, ChangePassword, …
@@ -380,6 +382,27 @@ supabase/migrations/     SQL numerado, se ejecuta a mano en el SQL Editor
   `dateKey`/`parseDateKey` (agenda) son alias de estas.
 - Cifras decimales en pantalla con coma: `fmtNum` / `fmtDelta` de
   `src/lib/progress.ts` (el Excel conserva números).
+- **Pagos, ingresos y altas/bajas** (0032, solo la coach; la app NO cobra).
+  Cálculos puros en `src/lib/billing.ts`; formulario único `PaymentForm`.
+  - `client_billing` (cuota, una fila por clienta), `payments` y
+    `client_status_log`. Nada de esto va en `profiles`: la clienta lee su
+    fila. Borrar una clienta borra también sus pagos (cascade).
+  - **Próxima renovación** (`next_due`): la mueve el trigger
+    `payments_next_due` al registrar, editar el periodo o borrar un pago, en
+    la misma transacción; la app no la calcula aparte. Nunca retrocede por un
+    pago antiguo y respeta la corregida a mano. Puntual pagada → null.
+  - Se conserva el día de inicio (31 ene → 28 feb → 31 mar), salvo que la
+    renovación se corrija a otro día (`nextRenewal`).
+  - **Estado** (activa, pausada, finalizada) = último cambio por fecha; sin
+    historial, activa. El alta la apunta el trigger `profiles_log_signup`.
+    Pausada o finalizada: sin vencimientos y fuera de "Necesitan un empujón"
+    y "Revisiones pendientes" del Resumen. **No cambia su acceso a la app.**
+    Al reactivar se pide la nueva renovación.
+  - Cobrado = pagos con fecha del mes; previsto = renovaciones que caen en el
+    mes, pagadas o no; vencido = todas las cuotas atrasadas (hoy no cuenta
+    como vencida). Importes con `parseNum(texto, 2)` y `fmtEuro`; sumas con
+    `sum` (céntimos).
+  - Aviso `DuePayments` en el Resumen (vencidas y a 7 días). Push: tanda 17.
 - **Cifras escritas a mano**: fuente única `parseNum` (`src/lib/numbers.ts`).
   Acepta coma o punto decimal; un punto seguido de exactamente 3 cifras es de
   miles ("1.900" → 1900, "1.900,5" → 1900,5); vacío → null; redondea a 1
@@ -741,7 +764,9 @@ re-ejecutables (`if not exists`, `drop policy if exists`, `on conflict`).
 
 | 0031 | Tanda 13: `shopping_checks`, apartados de `client_notes`, bucket privado `avatars` y Google Meet (`profiles.meet_url`, `appointments.meet_url`, RPC `set_meet_url` y `coach_meet_url`). No borra datos. **Aplicada** en producción (30/12/2026), comprobación OK |
 
-**La siguiente es `0032_…`.**
+| 0032 | Pagos y altas/bajas: `client_billing`, `payments` (trigger que mueve la próxima renovación) y `client_status_log` (alta automática al crear la cuenta + alta de las que ya existían). Solo la coach. No borra datos. **PENDIENTE de aplicar** (sin ella la app funciona; Pagos y Estado lo avisan) |
+
+**La siguiente es `0033_…`.**
 
 En Supabase `storage.objects` es versionado: ya no hay índice único simple
 (`bucket_id`, `name`), sino parciales (`idx_objects_null_version`,
@@ -752,7 +777,7 @@ columnas** (con ellas da 42P10) y, para cambiar un archivo, un update aparte.
 una migración). Pegado en el SQL Editor, hace cada escritura de la app como
 la clienta de prueba y como su coach (RLS, permisos de columna, triggers
 reales), deshace todo y devuelve una tabla OK/FALLA con el código de error.
-Necesita aplicadas todas las migraciones (hoy, hasta la 0031): si falta la
+Necesita aplicadas todas las migraciones (hoy, hasta la 0032): si falta la
 tabla de alguna, se para entero. Úsalo tras aplicar una migración o si algo "no se guarda". Si se añade una
 escritura nueva a la app, añádela también ahí. Las pruebas con `'neg'`
 comprueban lo que NO se debe poder hacer (p. ej. que la clienta lea
@@ -874,6 +899,8 @@ PUSH_WEBHOOK_SECRET=<aleatorio largo>            # SECRETA, igual que en Vault
 
 - Tanda 13 (diciembre 2026): casillas de la compra, notas por apartados,
   foto de perfil y Meet (0031 **aplicada**, 30/12/2026).
+- Tanda 16 (diciembre 2026): cuotas, pagos, ingresos y altas/bajas en el
+  panel (0032 **pendiente de aplicar**).
 
 ## Pendientes conocidos
 - **Otras fuentes de alimentos** (estudiadas en diciembre 2026). BEDCA (969
